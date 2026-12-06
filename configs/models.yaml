@@ -1,0 +1,10 @@
+# Model ids used by the systems. Pin revisions; record them in every run config.
+base:
+  hf_id: Qwen/Qwen3-1.7B
+  hf_revision: 70d244cc86ccca08cf5af4e1e306ecf908b1ad5e   # checked 2026-12-06, not gated, Apache-2.0
+  enable_thinking: false
+  ollama_tag: qwen3:1.7b        # local smoke tests only; not the B0 result
+claude:
+  ref: claude-opus-5-5          # REF system
+  judge: claude-sonnet-5-5      # secondary roles only, if PROJECT.md asks
+  bulk: claude-haiku-5-5
