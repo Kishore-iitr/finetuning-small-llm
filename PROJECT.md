@@ -136,3 +136,10 @@ To switch task: replace `scripts/prepare_data.py`, `src/<pkg>/reward.py` and `sr
 ## Progress log
 
 _(Claude appends here at the end of each session: date, what was done, run ids, open problems, next step.)_
+
+### 2026-12-06 — session 1 (stopped early: usage limit)
+- **Done:** M0 skeleton committed (`3ef4196`): pyproject (pins `bfcl-eval==2026.3.23`), `.python-version` 3.12, layout, `configs/models.yaml`, `configs/pricing.yaml`, `.env.example`, `.gitignore`. `uv sync` has **not** been run yet.
+- **Checked:** uv 0.13.12, git, and Ollama 0.40.21 are installed (`qwen3:1.7b` not pulled yet). `Qwen/Qwen3-1.7B` is not gated, so there's no license to accept. No Claude credentials on this machine yet (`ant` isn't installed and `ANTHROPIC_API_KEY` isn't set).
+- **BFCL facts (v4 files in bfcl-eval 2026.3.23):** `BFCL_v4_simple_python` (400), `multiple` (200), `parallel` (200), `parallel_multiple` (200), `irrelevance` (240) = 1,240 items, with gold answers in `data/possible_answer/`.
+- **Design decisions (details in the side-session note):** use bfcl-eval's `ast_checker` unmodified, but install it without its dependencies and stub `bfcl_eval.constants.model_config` before import. Its `ast_checker` imports the registry of every model handler, which pins numpy==1.26.4 and pulls in torch, faiss and qwen-agent. That would break Kaggle's environment.
+- **Next:** finish M0 (Kaggle notebook, `uv sync`), then M1: `prepare_data.py` (freeze + sha256 lock), schema/prompt/parser/grader with tests, HF, OpenAI-compatible and Claude backends, run JSON + `make_report.py`, and an Ollama smoke test on 20 items.
