@@ -11,7 +11,6 @@ dependencies = [
   "matplotlib>=3.8",
   "python-dotenv>=1.0",
   "openai>=1.86",            # OpenAI-compatible client for Ollama / llama.cpp only
-  "anthropic>=0.75",         # REF backend (Claude native tool use)
   "tqdm>=4.66",
 ]
 
@@ -39,6 +38,9 @@ requires-dist = []
 [tool.ruff]
 line-length = 100
 target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

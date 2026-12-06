@@ -1,0 +1,11 @@
+system_id: B0
+description: "Qwen3-1.7B base, zero-shot; tools via the model's own chat template (thinking off)"
+model: base               # key in configs/models.yaml
+fewshot: false
+backend:
+  type: hf
+  dtype: float16          # T4 has no bf16
+  device_map: auto
+  batch_size: 16
+  max_new_tokens: 512
+hardware: "Kaggle T4"

@@ -4,13 +4,13 @@
 
 ## Summary
 
-Fine-tune a ~1.7B open model with LoRA so it calls tools (APIs) correctly: right function, right arguments, and no call when no tool fits. Compare **base model → SFT → SFT + GRPO** on the Berkeley Function Calling Leaderboard (BFCL) test data. Then ship the best model as a 4-bit file served on a 4 GB laptop GPU, and compare its accuracy, latency and cost with a frontier API model.
+Fine-tune a ~1.7B open model with LoRA so it calls tools (APIs) correctly: right function, right arguments, and no call when no tool fits. Compare **base model → SFT → SFT + GRPO** on the Berkeley Function Calling Leaderboard (BFCL) test data. Then ship the best model as a 4-bit file served on a 4 GB laptop GPU, and compare its accuracy with a 4.7× larger open model (untuned `Qwen/Qwen3-8B`). No paid API is used anywhere in this project (user decision, 2026-12-06).
 
 ## Why this gets you hired
 
 - Every company building agents needs reliable tool calls. Many want a small, cheap, private model for it instead of paying a frontier API for every call.
 - Shows the full post-training workflow that ML engineer, LLM engineer and applied scientist roles ask about: data preparation, LoRA SFT, RL with a verifiable reward (GRPO), evaluation, quantization and serving.
-- The result is one clear sentence: "my 1.7B model reaches X% of the frontier model's accuracy at Y× lower cost".
+- The result is one clear sentence: "my fine-tuned 1.7B model reaches X% of the accuracy of an untuned model 4.7× its size, on a 4 GB laptop GPU".
 
 ## What you build
 
@@ -22,7 +22,7 @@ xLAM-60k (train) ──> data prep ──> SFT (LoRA, Unsloth) ──> GRPO (rew
 BFCL test data ──> eval harness (same prompts, parser, grader for every system) <──┘
                      ├─ HF checkpoints on Kaggle (vLLM or transformers)
                      ├─ GGUF via Ollama / llama.cpp on the laptop (latency)
-                     └─ claude-opus-5-5 via native tool use (reference)
+                     └─ untuned Qwen3-8B on Kaggle 2×T4, same harness (reference)
 ```
 
 ## Systems compared (all on the same test items)
@@ -34,7 +34,7 @@ BFCL test data ──> eval harness (same prompts, parser, grader for every syst
 | S1 | B0 + LoRA SFT | Improvement 1 |
 | S2 | S1 + GRPO | Improvement 2 (main result) |
 | S2-q4 | S2 merged and quantized to GGUF Q4_K_M | Deployed version |
-| REF | `claude-opus-5-5` with native tool use | Quality ceiling and cost reference |
+| REF | `Qwen/Qwen3-8B`, untuned, zero-shot (same prompt and harness as B0) on Kaggle 2×T4 | Larger-model reference (replaces `claude-opus-5-5`: no paid API, user decision 2026-12-06) |
 | *S3 (stretch)* | S1 + DPO (pairs: gold call vs. the SFT model's wrong call) | Optional third method |
 
 **Base model:** `Qwen/Qwen3-1.7B` (thinking mode **off**: `enable_thinking=False`). At the start, check whether a newer ~1.5–2B instruct model with good Unsloth GRPO support exists, and propose it to the user if so. Stretch: repeat S1/S2 with the 4B size.
@@ -49,8 +49,8 @@ BFCL test data ──> eval harness (same prompts, parser, grader for every syst
 | Hallucinated-function rate | Share of outputs that call a function not in the provided tool list |
 | In-distribution accuracy | Exact match on a held-out xLAM split (secondary) |
 | Q4 retention | S2-q4 accuracy ÷ S2 (fp16) accuracy |
-| Latency | p50/p95 seconds per request and tokens/s. S2-q4 on the RTX 3050 vs. REF over the API, same 200 prompts |
-| Cost per 1k calls | REF: from logged usage × price. S2-q4: $0 marginal (local); also report one-time training GPU-hours |
+| Latency | p50/p95 seconds per request and tokens/s for S2-q4 on the RTX 3050 (200 prompts) |
+| Cost | S2-q4: $0 marginal (local). Report one-time training GPU-hours and model memory (GB) vs. REF |
 
 ## Data
 
@@ -77,13 +77,13 @@ Keep the weights in config. Log the mean reward of each component during trainin
 
 ## Stack
 
-Unsloth + TRL (`SFTTrainer`, `GRPOTrainer`), PEFT/LoRA, `datasets`, vLLM or transformers for batch eval on Kaggle, Ollama or llama.cpp for local serving, the `anthropic` SDK for REF, `bfcl-eval` (or a port of its AST checker if the package won't run in the setup), matplotlib, pytest, Gradio for the demo.
+Unsloth + TRL (`SFTTrainer`, `GRPOTrainer`), PEFT/LoRA, `datasets`, vLLM or transformers for batch eval on Kaggle, Ollama or llama.cpp for local serving, `bfcl-eval` (or a port of its AST checker if the package won't run in the setup), matplotlib, pytest, Gradio for the demo.
 
 ## Compute and cost
 
 - **Kaggle T4 (16 GB):** SFT of 1.7B with LoRA on ~15k examples ≈ 1–2 h. GRPO (~500 steps, 8 generations per prompt) ≈ 4–8 h, split across sessions with checkpoints.
 - **Laptop RTX 3050 (4 GB):** the 1.7B Q4_K_M GGUF is ~1.1 GB and fits easily. Use it for latency and the demo.
-- **API:** REF on ~1,500 BFCL items + 200 latency prompts with `claude-opus-5-5` at low effort ≈ 1,700 × (~1.5k input + ~0.3k output tokens) ≈ $10–15 at $4/$20 per MTok. Confirm with the user before running.
+- **API:** none. REF is untuned Qwen3-8B (fp16, ~16 GB) split across Kaggle's 2×T4: free GPU time.
 
 ## Milestones
 
@@ -94,7 +94,7 @@ Unsloth + TRL (`SFTTrainer`, `GRPOTrainer`), PEFT/LoRA, `datasets`, vLLM or tran
 | M2 | Data pipeline: xLAM → chat format, synthetic no-call examples, splits, contamination report | `data/splits/` built by one script; report committed | 2 d |
 | M3 | SFT (S1) | S1 run JSON; S1 beats B1 on overall AST accuracy | 2–3 d |
 | M4 | GRPO (S2): reward + tests, training, reward curves, read 30 failures | S2 run JSON; curves in `results/figures/`; failure notes in the Progress log | 4–6 d |
-| M5 | Export and serve: merge, GGUF Q4_K_M, Ollama; S2-q4 accuracy; latency/cost benchmark vs. REF | S2-q4 and latency runs logged; Q4 retention computed | 2 d |
+| M5 | Export and serve: merge, GGUF Q4_K_M, Ollama; S2-q4 accuracy; latency benchmark on the laptop | S2-q4 and latency runs logged; Q4 retention computed | 2 d |
 | M6 | README, charts, HF Hub model card, Gradio demo, resume bullets | Everything in README.md's "done" list is checked | 2 d |
 | *M7* | *Stretch: DPO (S3) and/or the 4B model* | | |
 
@@ -102,13 +102,13 @@ Unsloth + TRL (`SFTTrainer`, `GRPOTrainer`), PEFT/LoRA, `datasets`, vLLM or tran
 
 1. Grouped bar chart: AST accuracy per category for B0, B1, S1, S2, REF.
 2. GRPO training curves: total reward and each reward component.
-3. Accuracy vs. cost per 1k calls (log scale): S2-q4 vs. REF.
+3. Accuracy vs. model memory (GB): B0, S2, S2-q4 vs. REF.
 
 ## Resume bullets (filled in by `make_report.py`)
 
 - Fine-tuned Qwen3-1.7B with LoRA for function calling (SFT + GRPO with a deterministic AST-match reward), raising BFCL accuracy from {B0_ast}% to {S2_ast}% (+{delta_ast} pts) and no-call accuracy from {B0_irr}% to {S2_irr}%.
-- Shipped the model as a 4-bit GGUF on a 4 GB laptop GPU: {S2q4_retention}% of full-precision accuracy, p95 latency {S2q4_p95} s, reaching {pct_of_ref}% of Claude Opus 5.5's accuracy at $0 marginal cost vs. ${ref_cost_per_1k} per 1k calls.
-- Built a reproducible eval harness (same prompts, parser and grader for local and API models) and published the model and results on Hugging Face.
+- Shipped the model as a 4-bit GGUF on a 4 GB laptop GPU: {S2q4_retention}% of full-precision accuracy at p95 latency {S2q4_p95} s, reaching {pct_of_ref}% of the BFCL accuracy of the untuned 4.7× larger Qwen3-8B ({REF_ast}%).
+- Built a reproducible eval harness (same prompts, parser and BFCL AST grader for Hugging Face and GGUF/Ollama models) and published the model and results on Hugging Face.
 
 ## Pitfalls
 
@@ -144,3 +144,16 @@ _(Claude appends here at the end of each session: date, what was done, run ids, 
 - **Design decisions (details in the side-session note):** use bfcl-eval's `ast_checker` unmodified, but install it without its dependencies and stub `bfcl_eval.constants.model_config` before import. Its `ast_checker` imports the registry of every model handler, which pins numpy==1.26.4 and pulls in torch, faiss and qwen-agent. That would break Kaggle's environment.
 - **Next:** finish M0 (Kaggle notebook, `uv sync`), then M1: `prepare_data.py` (freeze + sha256 lock), schema/prompt/parser/grader with tests, HF, OpenAI-compatible and Claude backends, run JSON + `make_report.py`, and an Ollama smoke test on 20 items.
 - **Decision (user, 2026-12-06): no Claude API for testing or evaluation in this project.** All Qwen systems are graded against BFCL's gold answers with the AST checker, which needs no API. REF (`claude-opus-5-5`) is on hold: drop it, or replace it with a free open model run through the same harness on Kaggle. Waiting on the user's choice. Until then, don't build or run the Claude backend, and don't use answers written in Claude Code as a reference: they aren't the same harness, can't be shown to be blind, and have no cost or latency data.
+
+### 2026-12-06 — session 1, continued: M0 + M1 code done (Kaggle runs pending)
+- **User decisions:** no paid API in this project. REF is now untuned `Qwen/Qwen3-8B` (rev `b968826d…`) through the same harness on Kaggle 2×T4. The spec above is updated (systems table, metrics, charts, resume bullets); the anthropic dependency and Claude pricing are removed.
+- **Test set frozen:** `scripts/prepare_data.py` → `data/splits/bfcl_test.jsonl`, 1,240 items (simple 400, multiple 200, parallel 200, parallel_multiple 200, irrelevance 240), sha256 `4f658e644513…`, lock in `configs/test_set.lock.json` (bfcl-eval 2026.3.23). Rebuilding gives the same bytes; `run_eval.py` refuses a file that doesn't match the lock.
+- **Harness:** one prompt (`configs/prompt.yaml`; B1 adds 3 handwritten few-shot examples whose function names and queries don't occur in BFCL; a test checks this) and one parser (`<tool_call>` JSON or server-parsed tool calls). The grader is BFCL's `ast_checker`, unmodified, imported through a stub of `bfcl_eval.constants.model_config` so it needs none of bfcl-eval's heavy dependencies (see `grade.py`). Irrelevance is correct only if the output parses and makes no call (stricter than BFCL). Tool names have "." replaced with "_" for every system and are mapped back before grading. Backends: HF transformers (Kaggle; fp16, batched greedy) and an OpenAI-compatible endpoint (Ollama/llama.cpp). There is no Claude backend.
+- **Tests:** 36 pass (`uv run pytest`). They include BFCL's own gold answers for all 1,000 AST items passing through our name mapping and the checker. ruff is clean.
+- **Smoke test (not a result):** `qwen3:1.7b` via Ollama with `reasoning_effort: none` (thinking off), 20 stratified items → run `20261206-224746_smoke-ollama` in gitignored `results/smoke/`: parse rate 1.0, 17/20 correct, ~0.9 s p50 per request once loaded. The 3 misses are real model errors (too few calls on parallel items).
+- **Checked locally:** Qwen3's chat template renders our system prompt, the tools block and an empty `<think>` block (thinking off) correctly; `<tool_call>` is not a special token.
+- **Open problems:**
+  1. fp16 on T4 hasn't been tested with real weights (no torch here). The notebook runs a 20-item B0 sanity check first. If it's far below the smoke score or the output is garbage, fp16 may be overflowing: try `dtype: float32` for 1.7B.
+  2. Ollama's first request took ~150 s (model load) and the first few were slow. Warm up before any latency run (M5).
+  3. uv couldn't create its Python 3.12 minor-version link on this machine. The venv was created with `uv venv --python <path to the uv-managed 3.12.16 python.exe>`.
+- **Next (user):** push the repo to a public GitHub repo, then run `notebooks/kaggle_eval.ipynb` on Kaggle (GPU T4 ×2) for B0, B1, REF. Download `results_runs.zip`, unzip into this repo and commit. Then `uv run scripts/make_report.py` prints the first table, which closes M1. **Then M2** (xLAM: accept its license on HF, add `HF_TOKEN` to `.env`).

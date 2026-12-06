@@ -1,0 +1,11 @@
+system_id: REF
+description: "Qwen3-8B untuned, zero-shot (same prompt and harness as B0); thinking off"
+model: ref
+fewshot: false
+backend:
+  type: hf
+  dtype: float16          # ~16 GB of weights: device_map auto splits it over Kaggle's 2xT4
+  device_map: auto
+  batch_size: 8
+  max_new_tokens: 512
+hardware: "Kaggle 2xT4"

@@ -1,0 +1,14 @@
+# SMOKE TEST ONLY, not the B0 result: checks the harness end to end on the laptop.
+system_id: smoke-ollama
+description: "SMOKE TEST: qwen3:1.7b (Ollama GGUF), zero-shot, thinking off"
+model: base
+fewshot: false
+out_dir: results/smoke    # gitignored; make_report.py only reads results/runs
+backend:
+  type: openai_compat
+  model_name: qwen3:1.7b
+  base_url_env: OPENAI_COMPAT_BASE_URL   # default http://localhost:11434/v1
+  max_tokens: 512
+  temperature: 0
+  extra_body: {reasoning_effort: none}   # Ollama: turns Qwen3 thinking off (checked 2026-12-06)
+hardware: "RTX 3050 Laptop 4GB (Ollama)"

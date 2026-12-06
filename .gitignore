@@ -10,3 +10,4 @@ outputs/
 models/
 *.gguf
 *.safetensors
+results/smoke/

@@ -1,0 +1,11 @@
+system_id: B1
+description: "Qwen3-1.7B base + 3 fixed few-shot examples (configs/prompt.yaml); thinking off"
+model: base
+fewshot: true
+backend:
+  type: hf
+  dtype: float16
+  device_map: auto
+  batch_size: 16
+  max_new_tokens: 512
+hardware: "Kaggle T4"
