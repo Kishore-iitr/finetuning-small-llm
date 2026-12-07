@@ -12,6 +12,7 @@ dependencies = [
   "python-dotenv>=1.0",
   "openai>=1.86",            # OpenAI-compatible client for Ollama / llama.cpp only
   "tqdm>=4.66",
+  "huggingface-hub>=0.30",
 ]
 
 [project.optional-dependencies]

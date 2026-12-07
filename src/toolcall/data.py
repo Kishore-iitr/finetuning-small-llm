@@ -102,6 +102,21 @@ def load_test_set(data_path: Path, lock_path: Path) -> tuple[list[dict], dict]:
     return read_jsonl(data_path), lock
 
 
+def load_train_split(split: str, lock_path: Path, root: Path) -> list[dict]:
+    """Load an xLAM split (sft/grpo/dev/xlam_test), refusing if it differs from its lock."""
+    entry = json.loads(Path(lock_path).read_text(encoding="utf-8"))["files"][split]
+    path = Path(root) / entry["file"]
+    if not path.exists():
+        raise FileNotFoundError(f"{path} not found: run `scripts/prepare_train_data.py` first")
+    sha = sha256_file(path)
+    if sha != entry["sha256"]:
+        raise RuntimeError(
+            f"{path} (sha256 {sha[:12]}) differs from {lock_path} ({entry['sha256'][:12]}). "
+            "Re-create it with scripts/prepare_train_data.py."
+        )
+    return read_jsonl(path)
+
+
 def select_subset(items: list[dict], limit: int | None) -> list[dict]:
     """Deterministic stratified subset: round-robin over categories, in file order."""
     if not limit or limit >= len(items):

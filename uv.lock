@@ -602,6 +602,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "bfcl-eval" },
+    { name = "huggingface-hub" },
     { name = "matplotlib", version = "3.10.9", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "matplotlib", version = "3.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -635,6 +636,7 @@ dev = [
 requires-dist = [
     { name = "accelerate", marker = "extra == 'hf'", specifier = ">=1.0" },
     { name = "bfcl-eval", specifier = "==2026.3.23" },
+    { name = "huggingface-hub", specifier = ">=0.30" },
     { name = "matplotlib", specifier = ">=3.8" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "openai", specifier = ">=1.86" },

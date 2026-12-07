@@ -56,9 +56,12 @@ BFCL test data ──> eval harness (same prompts, parser, grader for every syst
 
 - **Train:** `Salesforce/xlam-function-calling-60k` (Hugging Face, gated: accept the license; CC-BY-4.0). Fields: `query`, `tools` (JSON), `answers` (JSON list of `{name, arguments}`).
   - SFT: ~15k examples. GRPO: a separate ~3k examples, not used in SFT.
-  - **Synthetic "no call" examples (~15% of each set):** pair a query with tools from *another* example, so the right answer is "no call". xLAM has almost none of these, and BFCL tests for it.
+  - **Synthetic "no call" examples (~15% of each set):** the right answer is "no call". xLAM has almost none of these, and BFCL tests for it. Two kinds, half each (user decision 2026-12-07, after M1 showed B0 and REF both fail ~16% of irrelevance items by calling a near-miss function):
+    - *random tools:* the query paired with the tools of another example (easy negatives);
+    - *dropped answer:* the query with its own tool list minus every function the gold answer calls (same-domain near misses, correct by construction). Only for examples that have at least one other tool.
 - **Test:** BFCL non-live categories (`simple`, `multiple`, `parallel`, `parallel_multiple`, `irrelevance`) from the `gorilla` repo / `bfcl-eval` package. **Pin the commit or version**, because file names change between BFCL versions. Never train on BFCL.
 - **Dev:** 500 held-out xLAM examples + 10% of the synthetic no-call set, for checkpoint selection.
+- **xLAM test:** 1,000 more held-out xLAM examples (same no-call share), never used for any decision. Only for the secondary in-distribution metric.
 - **Contamination check:** report the overlap between train and test by exact query match and by function name. Remove any exact query matches.
 
 ## GRPO reward (deterministic, unit-tested)
@@ -92,7 +95,7 @@ Unsloth + TRL (`SFTTrainer`, `GRPOTrainer`), PEFT/LoRA, `datasets`, vLLM or tran
 | M0 | Setup: uv project, Kaggle notebook template, HF login, accept the xLAM and model licenses | Notebook clones the repo and runs `scripts/run_eval.py --help` | 0.5 d |
 | M1 | Eval harness + B0, B1, REF on BFCL; freeze the test set | Three run JSONs; `make_report.py` prints the first table | 3–4 d |
 | M2 | Data pipeline: xLAM → chat format, synthetic no-call examples, splits, contamination report | `data/splits/` built by one script; report committed | 2 d |
-| M3 | SFT (S1) | S1 run JSON; S1 beats B1 on overall AST accuracy | 2–3 d |
+| M3 | SFT (S1) | S1 run JSON; S1 beats B0, the stronger baseline (user decision 2026-12-07; B1 < B0), on overall AST accuracy | 2–3 d |
 | M4 | GRPO (S2): reward + tests, training, reward curves, read 30 failures | S2 run JSON; curves in `results/figures/`; failure notes in the Progress log | 4–6 d |
 | M5 | Export and serve: merge, GGUF Q4_K_M, Ollama; S2-q4 accuracy; latency benchmark on the laptop | S2-q4 and latency runs logged; Q4 retention computed | 2 d |
 | M6 | README, charts, HF Hub model card, Gradio demo, resume bullets | Everything in README.md's "done" list is checked | 2 d |
@@ -175,3 +178,10 @@ _(Claude appends here at the end of each session: date, what was done, run ids, 
   2. **M3 bar:** the spec says "S1 beats B1", but B0 is the stronger baseline (B1 < B0). Use "S1 beats B0" instead.
   3. **Headroom is modest:** B0 is already at 87.4%, against 93.1% for an 8B model. A realistic S2 claim is "closes most of the gap to a 4.7× larger model", not a big jump.
 - **Next:** M2 data pipeline (accept the xLAM license on Hugging Face, put `HF_TOKEN` in `.env`), once the user has decided on proposals 1 and 2.
+
+### 2026-12-07 — M2 code done (real splits pending the xLAM token)
+- **User decisions** (reply "continue" to the M1 proposals, read as yes to both; correct me if not): (1) no-call training data is half *dropped answer* (near misses), half *random tools*; (2) the M3 bar is "S1 beats B0". Both are written into the Data section and the milestone table above.
+- **Built:** `scripts/prepare_train_data.py` (one script: download xLAM at the pinned revision, convert, remove exact query matches with the BFCL test set, build the splits, freeze their hashes in `configs/train_data.lock.json`, write `results/data_report.md`); `src/toolcall/xlam.py` (xLAM types such as `"int, optional"`, `List[str]`, `Optional[float]` → the same JSON-schema tools BFCL items get, names sanitized the same way); `src/toolcall/splits.py` (splits + both no-call kinds + function-name overlap); `src/toolcall/chat_format.py` (training record → chat + target completion); `load_train_split` in `data.py` (refuses a split whose hash differs from the lock). Sizes in `configs/data.yaml`, seed 13: SFT 15,000 (12,750 call + 2,250 no-call), GRPO 3,000 (2,550 + 450), dev 770 (500 + 270), xLAM test 1,000 (850 + 150). Every xLAM row is used at most once across all splits; held-out splits are taken first.
+- **Checked:** 74 tests pass (ruff clean), including properties of the splits on a synthetic xLAM-format set (sources disjoint across splits, dropped-answer tools never include a gold function, random-tools donors share no name with the query's own tools, contaminated query removed, deterministic). With the cached Qwen3-1.7B tokenizer, the training prompt is byte-identical to the prompt the eval backend renders, and the target completion parses back to the gold calls (no-call target: the reply text + `<|im_end|>`). End-to-end run of the script on 25k synthetic rows: re-run reproduces the same hashes; a changed split is refused without overwriting anything.
+- **Open:** the real splits and `results/data_report.md` need the xLAM file. No `HF_TOKEN` is set locally. Risk to check on the real data: a *dropped answer* example is mislabeled if one of the remaining tools can still do the job (read ~30 of them before M3).
+- **Next (user):** accept the license at https://huggingface.co/datasets/Salesforce/xlam-function-calling-60k and put `HF_TOKEN=...` in `.env`. Then `uv run scripts/prepare_train_data.py` builds and freezes the splits (commit the lock and the report), and M3 (SFT on Kaggle; the notebook will need `HF_TOKEN` as a Kaggle secret to rebuild the same locked splits there).

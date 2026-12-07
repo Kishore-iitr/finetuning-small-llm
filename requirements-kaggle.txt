@@ -8,3 +8,4 @@ python-dotenv>=1.0
 openai>=1.86
 matplotlib>=3.8
 tqdm>=4.66
+huggingface_hub>=0.30

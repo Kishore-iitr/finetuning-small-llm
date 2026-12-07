@@ -1,0 +1,18 @@
+# Training data (M2): xLAM-60k -> SFT / GRPO / dev / xLAM-test splits. Built by
+# scripts/prepare_train_data.py; file hashes are frozen in configs/train_data.lock.json.
+xlam:
+  repo_id: Salesforce/xlam-function-calling-60k   # gated: accept the license on Hugging Face
+  revision: 26d14ebfe18b1f7b524bd39b404b50af5dc97866   # checked 2026-12-07
+  filename: xlam_function_calling_60k.json
+seed: 13
+
+nocall:
+  dropped_answer_share: 0.5   # rest: random_tools (see PROJECT.md, Data)
+  reply: "None of the available functions can do that, so I can't help with it using these tools."
+
+# Taken in this order from one shuffled pool; every xLAM row is used at most once.
+splits:
+  dev:       {calls: 500,   nocall: 270}    # 270 = 10% of the 2,700 SFT + GRPO no-call examples
+  xlam_test: {calls: 850,   nocall: 150}    # 1,000, 15% no-call; secondary metric only
+  grpo:      {calls: 2550,  nocall: 450}    # 3,000, 15% no-call
+  sft:       {calls: 12750, nocall: 2250}   # 15,000, 15% no-call
