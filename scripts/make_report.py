@@ -189,7 +189,10 @@ def main() -> None:
             "Systems: " + "; ".join(f"**{s}**: {v[0]['description']}" for s, v in systems.items()),
         ]
         best = pick_best(systems)
-        comparisons = [("B0", best)] if best and "B0" in systems else []
+        # (base, other) -> other - base. REF - B0 is the headroom the fine-tuning can close.
+        comparisons = [("B0", "REF")] if {"B0", "REF"} <= set(systems) else []
+        if best and "B0" in systems:
+            comparisons.append(("B0", best))
         if best and "REF" in systems:
             comparisons.append(("REF", best))
         if comparisons:

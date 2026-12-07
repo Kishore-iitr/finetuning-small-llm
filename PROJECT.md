@@ -157,3 +157,21 @@ _(Claude appends here at the end of each session: date, what was done, run ids, 
   2. Ollama's first request took ~150 s (model load) and the first few were slow. Warm up before any latency run (M5).
   3. uv couldn't create its Python 3.12 minor-version link on this machine. The venv was created with `uv venv --python <path to the uv-managed 3.12.16 python.exe>`.
 - **Next (user):** push the repo to a public GitHub repo, then run `notebooks/kaggle_eval.ipynb` on Kaggle (GPU T4 ×2) for B0, B1, REF. Download `results_runs.zip`, unzip into this repo and commit. Then `uv run scripts/make_report.py` prints the first table, which closes M1. **Then M2** (xLAM: accept its license on HF, add `HF_TOKEN` to `.env`).
+
+### 2026-12-07 — M1 done: B0, B1, REF on the frozen test set
+- **Runs** (Kaggle 2×T4, commit `fb29a27`, test-set sha matches the lock, n = 1,240, no truncated outputs; transformers 5.20.2, torch 2.11.0+cu130, Python 3.13.16):
+  - `20261206-174637_B0`: overall AST 87.4% [85.2, 89.5], irrelevance 83.3%, parse rate 99.8%, 599 s.
+  - `20261206-175649_B1`: overall AST 86.4% [84.1, 88.6], irrelevance 55.8%, 766 s.
+  - `20261206-180948_REF` (Qwen3-8B): overall AST 93.1% [91.3, 94.7], irrelevance 84.2%, 1,980 s.
+  - fp16 on T4 was fine: parse rate ≥ 99.8% for all three, and the sanity check matched the local smoke test.
+- **Paired (same items):** REF − B0 = +5.6 pts AST [+3.6, +7.6]; this is the headroom. B1 − B0 = −1.1 AST [−2.6, +0.4] and **−27.5 pts irrelevance** [−33.3, −22.1]: the few-shot examples make the model call a function far more readily (66 no-call items flipped from right to wrong). `make_report.py` locally reproduces Kaggle's summary byte for byte; it now also reports REF − B0.
+- **Where B0 fails (156 items):**
+  1. **Parallel items, too few calls:** 29 items, e.g. 2 calls when 4 are needed.
+  2. **Argument formats that don't match BFCL's accepted values:** 44 parallel "cannot_find_match" plus 25 simple/multiple value errors, e.g. `interest_rate: 4` vs `0.04`, `"New York"` vs `"New York, NY"`, `"human cell"` vs `"human"`.
+  3. **Calling a near-miss function on irrelevance items:** 40 items, e.g. a boiling-point tool for a freezing-point question.
+  REF gets 35 items wrong that B0 gets right, so neither model's errors are a subset of the other's.
+- **Proposals for the user (not applied; they change the spec):**
+  1. **M2 no-call data:** build some synthetic no-call examples with *near-miss* tools (same domain or a similar description) instead of only tools from a random other example. BFCL's irrelevance items are near misses, and random tools are too easy to teach this.
+  2. **M3 bar:** the spec says "S1 beats B1", but B0 is the stronger baseline (B1 < B0). Use "S1 beats B0" instead.
+  3. **Headroom is modest:** B0 is already at 87.4%, against 93.1% for an 8B model. A realistic S2 claim is "closes most of the gap to a 4.7× larger model", not a big jump.
+- **Next:** M2 data pipeline (accept the xLAM license on Hugging Face, put `HF_TOKEN` in `.env`), once the user has decided on proposals 1 and 2.
