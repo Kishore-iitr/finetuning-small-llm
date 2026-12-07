@@ -1,0 +1,109 @@
+{
+  "xlam": {
+    "repo_id": "Salesforce/xlam-function-calling-60k",
+    "revision": "26d14ebfe18b1f7b524bd39b404b50af5dc97866",
+    "filename": "xlam_function_calling_60k.json",
+    "file_sha256": "4ef5c6f0dc552f2231f93f5853a9ef431e9e806d7aa514d0f6b615606ce576c6"
+  },
+  "config_sha256": "7dd45e42f2c1fd0519e568db529941bc57c18b02a0d9d7124b4d238a584d926a",
+  "seed": 13,
+  "files": {
+    "dev": {
+      "file": "data/splits/xlam_dev.jsonl",
+      "n": 770,
+      "sha256": "80263338398fd667aea7c96b01b12ef0afe56f6c887385c0e1c53d80f61d68b4"
+    },
+    "xlam_test": {
+      "file": "data/splits/xlam_xlam_test.jsonl",
+      "n": 1000,
+      "sha256": "d224f6a509a1efe0763a6e3edbfa2094ca983ebedd840ec0d207888c7329d834"
+    },
+    "grpo": {
+      "file": "data/splits/xlam_grpo.jsonl",
+      "n": 3000,
+      "sha256": "d02b26f6e7953e3e965616385542215aee4143dc80330bd015c21879e1371956"
+    },
+    "sft": {
+      "file": "data/splits/xlam_sft.jsonl",
+      "n": 15000,
+      "sha256": "c383f31d6ff94502a7fba260d4ba8b64788fb6d25251e207e4b85c81402c551b"
+    }
+  },
+  "stats": {
+    "n_rows": 60000,
+    "removed_exact_query_match": 5,
+    "per_split": {
+      "dev": {
+        "n": 770,
+        "kinds": {
+          "nocall_random": 135,
+          "nocall_dropped": 135,
+          "call": 500
+        },
+        "multi_call_share": 0.516,
+        "mean_tools": 2.72
+      },
+      "xlam_test": {
+        "n": 1000,
+        "kinds": {
+          "call": 850,
+          "nocall_random": 75,
+          "nocall_dropped": 75
+        },
+        "multi_call_share": 0.52,
+        "mean_tools": 2.78
+      },
+      "grpo": {
+        "n": 3000,
+        "kinds": {
+          "call": 2550,
+          "nocall_random": 225,
+          "nocall_dropped": 225
+        },
+        "multi_call_share": 0.5102,
+        "mean_tools": 2.76
+      },
+      "sft": {
+        "n": 15000,
+        "kinds": {
+          "call": 12750,
+          "nocall_dropped": 1125,
+          "nocall_random": 1125
+        },
+        "multi_call_share": 0.524,
+        "mean_tools": 2.76
+      }
+    },
+    "n_unusable": 260,
+    "unusable_reasons": {
+      "duplicate tool names": 260
+    },
+    "contaminated": [
+      {
+        "xlam_id": 27613,
+        "bfcl_id": "simple_python_310",
+        "query": "What are the career stats of basketball player LeBron James?"
+      },
+      {
+        "xlam_id": 28987,
+        "bfcl_id": "simple_python_9",
+        "query": "Calculate the area of a circle with a radius of 5 units."
+      },
+      {
+        "xlam_id": 42043,
+        "bfcl_id": "simple_python_9",
+        "query": "Calculate the area of a circle with a radius of 5 units."
+      },
+      {
+        "xlam_id": 44567,
+        "bfcl_id": "simple_python_9",
+        "query": "Calculate the area of a circle with a radius of 5 units."
+      },
+      {
+        "xlam_id": 56857,
+        "bfcl_id": "simple_python_9",
+        "query": "Calculate the area of a circle with a radius of 5 units."
+      }
+    ]
+  }
+}

@@ -61,6 +61,10 @@ def write_report(path: Path, lock: dict, overlap: dict) -> None:
         f"- Unusable rows (skipped): {s['n_unusable']} {s['unusable_reasons']}.",
         f"- **Contamination, exact query match with the BFCL test set** (case and whitespace "
         f"ignored): {s['removed_exact_query_match']} rows, removed before splitting.",
+        *(
+            f'  - xLAM `{c["xlam_id"]}` = BFCL `{c["bfcl_id"]}`: "{c["query"]}"'
+            for c in s.get("contaminated", [])
+        ),
         "",
         "| Split | n | call | no-call (dropped answer) | no-call (random tools) "
         "| multi-call share of calls | mean tools |",
@@ -124,9 +128,14 @@ def main() -> None:
     test_items, _ = load_test_set(
         ROOT / "data/splits/bfcl_test.jsonl", ROOT / "configs/test_set.lock.json"
     )
-    test_queries = {normalize_query(m["content"]) for i in test_items for m in i["messages"]}
-    splits, stats = build_splits(rows, test_queries, cfg, cfg["seed"])
+    test_ids = {normalize_query(m["content"]): i["id"] for i in test_items for m in i["messages"]}
+    splits, stats = build_splits(rows, set(test_ids), cfg, cfg["seed"])
     stats.update(n_rows=len(raw), n_unusable=sum(reasons.values()), unusable_reasons=dict(reasons))
+    stats["contaminated"] = [
+        {"xlam_id": r["source_id"], "bfcl_id": test_ids[q], "query": r["query"]}
+        for r in rows
+        if (q := normalize_query(r["query"])) in test_ids
+    ]
 
     # Write to .tmp first: the real files are replaced only if they match the lock (or --force).
     files, staged = {}, {}
