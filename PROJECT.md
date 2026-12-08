@@ -256,3 +256,21 @@ _(Claude appends here at the end of each session: date, what was done, run ids, 
   - 93 tests pass.
 - **Next (user):** push, then Run All on `notebooks/kaggle_sft.ipynb`. The `HF_TOKEN` secret must have write access; the current fine-grained token has it. Then, locally: `uv run scripts/hub_sync.py pull --remote results --local results`, make the report, commit.
 - **2026-12-08, re-run attempt:** training failed at once. Rank 1 raised `FileNotFoundError` for `/kaggle/working/ckpt/S1` in `get_last_checkpoint`. On a fresh start the Hub pull copies no files, so the folder doesn't exist, and only rank 0 creates it. Fix: `train_sft.py` now creates the output folder on every rank before looking for a checkpoint. A 1-step local smoke run into a new folder passed.
+
+### 2026-12-08 — M3 done: S1 trained and evaluated on Kaggle (persisted on the Hub)
+- **Run:** Kaggle 2×T4, code at `ae6795a` (clean), so without the `0e8bf01` folder fix, which changes nothing else. Everything was pushed to the private repo `kishore-iitr/finetuning-small-llm-runs` (results plus `ckpt/S1/checkpoint-*` and `final`) and pulled from there into `results/`.
+- **Training** (`results/train/20261208-160407_S1-train.json`): 469 steps, 1 epoch, 14,996 examples (4 dropped for length), train loss 0.0415, 5,570 s = 3.1 GPU-hours.
+- **Checkpoint choice** on xLAM dev only (`results/train/S1_selection.json`). Balanced accuracy was 0.889 at step 250, 0.892 at step 350 and 0.895 at `final` (step 469), so `final` was chosen.
+- **BFCL test** (`20261208-163213_S1` vs `20261206-174637_B0`):
+  - Overall AST: S1 89.0 vs B0 87.4; paired S1 − B0 = +1.6 pts [95% CI −0.4, +3.7]. **The M3 bar ("S1 beats B0 on overall AST") is met on the point estimate only.** The difference is not significant at 95%.
+  - Irrelevance: 75.4 vs 83.3; paired diff −7.9 [−11.7, −4.2]. This is a **significant drop**: after SFT the model calls a tool more often when none fits.
+  - Parallel: 87.0 vs 80.0. Untuned Qwen3-8B (REF) is still ahead: S1 − REF = −4.1 [−6.1, −2.0].
+  - These numbers are close to the lost run's console output (AST 88.3, irrelevance 75.8), so the result holds across two training runs.
+- **xLAM test, in-distribution** (`20261208-165443_S1_xlam_test` vs `20261208-164300_B0_xlam_test`), exact match:
+  - Overall: 72.9 → 82.1, paired +9.2 [+7.0, +11.4].
+  - Call items: +10.0 [+7.5, +12.7].
+  - No-call items: +4.7 [+2.0, +8.7].
+- **Report:** `make_report.py` now gives a CI for xLAM exact match (micro mean, categories weighted by size) and paired S1 − B0 lines for the xLAM split. The test for this is in `tests/test_metrics.py`; 94 tests pass.
+- **Reading:** SFT on xLAM clearly helps in-distribution. It transfers only weakly to BFCL calls, and it hurts BFCL no-call. xLAM's no-call examples are easy: dev no-call accuracy is 97%, against 75% on BFCL irrelevance. So the M4 reward and data can target near-miss no-call cases. Any choice must be made on dev, which first needs near-miss no-call dev items to be able to measure it.
+- **Next:** M4 (GRPO, S2), starting from the S1 `final` adapter, which is in the Hub runs repo.
+- **Push blocked, then fixed (2026-12-08):** GitHub push protection rejected the M3 commit. A string shaped like a GitHub access token (`ghp_…`) from an xLAM test query appeared in the B0 and S1 per-item files, because the models copied it into a tool argument. `run_eval.py` now masks such strings when it writes per-item files, as `<redacted-token-<sha256[:12]>>`. Equal strings stay equal, so re-grading a file gives the same result. The two files were masked the same way, and their metrics are unchanged. The data splits are not touched, so their hashes stand. The unpushed commits were redone so that no commit contains the string.

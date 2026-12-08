@@ -71,3 +71,14 @@ def test_paired_bootstrap_uses_only_shared_items():
     a = make_rows({c: [1] * 10 for c in CATS})
     b = make_rows({c: [0] * 5 for c in CATS})
     assert paired_bootstrap(a, b, "acc_simple", n_boot=100)["n_paired"] == 25
+
+
+def test_exact_match_is_the_micro_mean_with_paired_ci():
+    # 30 call items, 10 no-call items: exact match weights items, not categories.
+    a = make_rows({"call": [1] * 30, "nocall": [1] * 10})
+    b = make_rows({"call": [1] * 15 + [0] * 15, "nocall": [1] * 10})
+    res = paired_bootstrap(a, b, "exact_match", n_boot=500)
+    assert res["diff"] == pytest.approx(15 / 40) and res["n_paired"] == 40
+    assert 0 < res["ci95"][0] <= res["diff"] <= res["ci95"][1]
+    lo, hi = bootstrap_ci(b, "exact_match", n_boot=500)
+    assert lo <= summarize(b)["exact_match"] <= hi

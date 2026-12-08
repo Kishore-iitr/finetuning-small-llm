@@ -226,12 +226,24 @@ def main() -> None:
         for sid, (run, rows) in xlam.items():
             m = summarize(rows)
             cells = [
-                pct(m.get("exact_match")),
+                cell(rows, m, "exact_match", args.n_boot),
                 cell(rows, m, "acc_call", args.n_boot),
                 cell(rows, m, "acc_nocall", args.n_boot),
                 pct(m.get("parse_rate")),
             ]
             lines.append("| " + " | ".join([sid, str(m["n"]), *cells, run["run_id"]]) + " |")
+        xlam_pairs = [("B0", s) for s in xlam if s != "B0"] if "B0" in xlam else []
+        if xlam_pairs:
+            lines += ["", "Paired comparisons (same items):", ""]
+        for base, other in xlam_pairs:
+            for metric in ("exact_match", "acc_call", "acc_nocall"):
+                res = paired_bootstrap(xlam[other][1], xlam[base][1], metric, n_boot=args.n_boot)
+                if res:
+                    lines.append(
+                        f"- {other} − {base}, {metric}: {100 * res['diff']:+.1f} pts "
+                        f"[95% CI {100 * res['ci95'][0]:+.1f}, {100 * res['ci95'][1]:+.1f}], "
+                        f"n = {res['n_paired']} paired items"
+                    )
 
     summary = "\n".join(lines) + "\n"
     (ROOT / "results" / "summary.md").write_text(summary, encoding="utf-8", newline="\n")

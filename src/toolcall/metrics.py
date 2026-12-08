@@ -61,6 +61,11 @@ def _boot_stat(cat_arrays: dict[str, np.ndarray], metric: str, n_boot: int, seed
         if not all(len(cat_arrays.get(c, [])) for c in AST_CATEGORIES):
             return None
         return np.mean([_boot_means(cat_arrays[c], n_boot, rng) for c in AST_CATEGORIES], axis=0)
+    if metric == "exact_match":  # micro mean over all items: categories reweighted by size
+        n = sum(len(a) for a in cat_arrays.values())
+        if n == 0:
+            return None
+        return sum(len(a) * _boot_means(a, n_boot, rng) for a in cat_arrays.values() if len(a)) / n
     cat = "irrelevance" if metric == "irrelevance_acc" else metric.removeprefix("acc_")
     if len(cat_arrays.get(cat, [])) == 0:
         return None
@@ -105,6 +110,8 @@ def paired_bootstrap(
         return None
     if metric == "ast_overall":
         point = float(np.mean([arrays[c].mean() for c in AST_CATEGORIES]))
+    elif metric == "exact_match":
+        point = float(np.mean(np.concatenate(list(arrays.values()))))
     else:
         cat = "irrelevance" if metric == "irrelevance_acc" else metric.removeprefix("acc_")
         point = float(arrays[cat].mean())
