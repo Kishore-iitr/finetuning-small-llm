@@ -1,0 +1,13 @@
+system_id: S1
+description: "Qwen3-1.7B + LoRA SFT on 15k xLAM examples (incl. 15% no-call); adapter merged for eval"
+model: base               # key in configs/models.yaml
+fewshot: false
+backend:
+  type: hf
+  dtype: float16          # T4 has no bf16
+  device_map: auto
+  batch_size: 16
+  max_new_tokens: 512
+  adapter: null           # set with --adapter (the checkpoint chosen on dev)
+  merge_adapter: true
+hardware: "Kaggle T4"

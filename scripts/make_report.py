@@ -41,10 +41,13 @@ COLUMNS = [
 ]
 
 
-def load_runs(runs_dir: Path) -> dict[str, tuple[dict, list[dict]]]:
+def load_runs(runs_dir: Path, split: str = "test") -> dict[str, tuple[dict, list[dict]]]:
+    """Latest full run per system on `split` ("test" = BFCL; "xlam_test" = secondary)."""
     latest: dict[str, dict] = {}
     for path in sorted(runs_dir.glob("*.json")):
         run = json.loads(path.read_text(encoding="utf-8"))
+        if run.get("dataset", {}).get("split", "test") != split:
+            continue
         if run.get("dataset", {}).get("subset"):
             print(f"skipping {path.name}: subset run ({run['dataset']['subset']})")
             continue
@@ -210,6 +213,25 @@ def main() -> None:
                     )
         chart(systems, ROOT / "results" / "figures" / "ast_by_category.png")
         lines += ["", "![Accuracy by category](figures/ast_by_category.png)"]
+
+    xlam = load_runs(ROOT / args.runs_dir, split="xlam_test")
+    if xlam:
+        lines += [
+            "",
+            "## Secondary: held-out xLAM test split (in-distribution, exact match)",
+            "",
+            "| System | n | Exact match (all) | Call items | No-call items | Parse rate | Run |",
+            "|---|---|---|---|---|---|---|",
+        ]
+        for sid, (run, rows) in xlam.items():
+            m = summarize(rows)
+            cells = [
+                pct(m.get("exact_match")),
+                cell(rows, m, "acc_call", args.n_boot),
+                cell(rows, m, "acc_nocall", args.n_boot),
+                pct(m.get("parse_rate")),
+            ]
+            lines.append("| " + " | ".join([sid, str(m["n"]), *cells, run["run_id"]]) + " |")
 
     summary = "\n".join(lines) + "\n"
     (ROOT / "results" / "summary.md").write_text(summary, encoding="utf-8", newline="\n")

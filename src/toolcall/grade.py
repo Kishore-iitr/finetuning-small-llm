@@ -13,6 +13,7 @@ from __future__ import annotations
 import copy
 import sys
 import types
+from collections import Counter
 
 from .parse import ParsedOutput
 
@@ -47,6 +48,57 @@ def _checker():
 
         _CHECKER = (ast_checker, Language.PYTHON)
     return _CHECKER
+
+
+def _canon(v):
+    """Type-normalized value: 5 == 5.0, but True != 1 and "5" != 5; strings stripped."""
+    if v is None:
+        return ("null",)
+    if isinstance(v, bool):
+        return ("bool", v)
+    if isinstance(v, int | float):
+        return ("num", float(v))
+    if isinstance(v, str):
+        return ("str", v.strip())
+    if isinstance(v, list | tuple):
+        return ("list", tuple(_canon(x) for x in v))
+    if isinstance(v, dict):
+        return ("dict", tuple(sorted((str(k), _canon(x)) for k, x in v.items())))
+    return ("other", repr(v))
+
+
+def _canon_call(call: dict):
+    return call["name"], _canon(call["arguments"])
+
+
+def grade_exact(gold: list[dict], tool_names: set[str], parsed: ParsedOutput) -> dict:
+    """Exact match for xLAM dev/test items (secondary metric and checkpoint selection).
+
+    - gold [] (no call): correct iff the output parses AND makes no call.
+    - otherwise: correct iff the multiset of (name, type-normalized arguments) equals gold's,
+      so the order of parallel calls doesn't matter but every argument must match.
+    """
+    names = [c["name"] for c in parsed.calls]
+    result = {
+        "parse_ok": parsed.parse_ok,
+        "n_calls": len(names),
+        "hallucinated": any(n not in tool_names for n in names),
+        "correct": False,
+        "error": None,
+    }
+    if not parsed.parse_ok:
+        result["error"] = parsed.error or "parse_failure"
+    elif not gold:
+        result["correct"] = not names
+        result["error"] = None if not names else "called_a_function"
+    elif not names:
+        result["error"] = "no_call"
+    else:
+        result["correct"] = Counter(map(_canon_call, parsed.calls)) == Counter(
+            map(_canon_call, gold)
+        )
+        result["error"] = None if result["correct"] else "mismatch"
+    return result
 
 
 def grade(item: dict, parsed: ParsedOutput, name_map: dict[str, str]) -> dict:

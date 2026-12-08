@@ -27,6 +27,7 @@ class HFBackend:
         batch_size: int = 8,
         max_new_tokens: int = 512,
         enable_thinking: bool = False,
+        merge_adapter: bool = True,
     ):
         import torch
         import transformers
@@ -51,6 +52,8 @@ class HFBackend:
             from peft import PeftModel
 
             self.model = PeftModel.from_pretrained(self.model, adapter)
+            if merge_adapter:  # same outputs up to fp16 rounding, faster generation
+                self.model = self.model.merge_and_unload()
         self.model.eval()
         self.stop_ids = {
             i for i in self.tok.convert_tokens_to_ids(list(STOP_TOKENS)) if i is not None and i >= 0

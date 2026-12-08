@@ -6,6 +6,8 @@ import numpy as np
 
 from .data import AST_CATEGORIES
 
+XLAM_CATEGORIES = ("call", "nocall")  # xLAM dev/test items
+
 CI_METRICS = (
     "ast_overall",
     *(f"acc_{c}" for c in AST_CATEGORIES),
@@ -30,6 +32,13 @@ def summarize(rows: list[dict]) -> dict:
     irr = _values(rows, "correct", "irrelevance")
     if len(irr):
         m["irrelevance_acc"], m["n_irrelevance"] = float(irr.mean()), len(irr)
+    for cat in XLAM_CATEGORIES:  # xLAM dev / test runs
+        v = _values(rows, "correct", cat)
+        if len(v):
+            m[f"acc_{cat}"], m[f"n_{cat}"] = float(v.mean()), len(v)
+    if all(f"acc_{c}" in m for c in XLAM_CATEGORIES):
+        m["exact_match"] = float(np.mean([r["correct"] for r in rows]))
+        m["balanced_acc"] = float(np.mean([m[f"acc_{c}"] for c in XLAM_CATEGORIES]))
     if rows:
         m["parse_rate"] = float(np.mean([r["parse_ok"] for r in rows]))
         m["hallucination_rate"] = float(np.mean([r["hallucinated"] for r in rows]))

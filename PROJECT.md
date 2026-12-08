@@ -80,7 +80,7 @@ Keep the weights in config. Log the mean reward of each component during trainin
 
 ## Stack
 
-Unsloth + TRL (`SFTTrainer`, `GRPOTrainer`), PEFT/LoRA, `datasets`, vLLM or transformers for batch eval on Kaggle, Ollama or llama.cpp for local serving, `bfcl-eval` (or a port of its AST checker if the package won't run in the setup), matplotlib, pytest, Gradio for the demo.
+Unsloth + TRL (`SFTTrainer`, `GRPOTrainer`), PEFT/LoRA (M3 note: SFT uses plain transformers `Trainer` + PEFT instead, see the Progress log, 2026-12-08), `datasets`, vLLM or transformers for batch eval on Kaggle, Ollama or llama.cpp for local serving, `bfcl-eval` (or a port of its AST checker if the package won't run in the setup), matplotlib, pytest, Gradio for the demo.
 
 ## Compute and cost
 
@@ -196,3 +196,39 @@ _(Claude appends here at the end of each session: date, what was done, run ids, 
   - About half keep a same-domain tool, e.g. MLS standings with only an F1-standings tool left, or stock tools for a market-trends query.
   - The rest keep unrelated tools, because xLAM's distractor tools are often random. On average these are easier than BFCL's near misses.
 - **Next:** M3, SFT (S1) on Kaggle. The notebook needs `HF_TOKEN` as a Kaggle secret to rebuild the same locked splits. Optional idea (not in the spec): also report S1 − B0 on the BFCL items whose function names never occur in training, so the gain can't be put down to seen names.
+
+### 2026-12-08 — M3 code done (Kaggle run pending)
+- **Built:**
+  - `scripts/train_sft.py` + `configs/train/sft.yaml`: LoRA SFT with transformers `Trainer` + PEFT.
+    - LoRA r=16, α=32, dropout 0.05, on all attention and MLP projections.
+    - lr 2e-4 cosine with 3% warmup, 1 epoch, effective batch 32 on 2×T4 (2 per GPU × 8 accumulation steps).
+    - fp16 base model with fp32 LoRA weights, gradient checkpointing, length-grouped batches.
+    - Checkpoints every 50 steps; re-running resumes automatically.
+    - Loss is on the completion only. The prompt tokens are identical to what the eval backend sends (tested with the real Qwen3 tokenizer).
+    - Writes a training record to `results/train/*.json`: data hashes, token counts, loss curve, GPU-hours.
+  - `scripts/select_checkpoint.py`: picks the checkpoint on the **dev** split, among the checkpoints nearest 50% and 75% of training plus the final one. The score is balanced accuracy (mean of call and no-call exact match). It never touches the BFCL test set.
+  - Harness:
+    - `run_eval.py --dataset dev|xlam_test`: same prompt and parser, graded by a new exact-match grader (`grade_exact`, tested).
+    - `make_report.py` adds a secondary xLAM-test table and ignores dev runs.
+    - The HF backend merges the LoRA adapter before generating.
+    - `configs/systems/S1.yaml` refuses to run without `--adapter`, so the base model can never be scored as S1.
+  - `notebooks/kaggle_sft.ipynb` runs, in order:
+    - fail-fast install, with HF_TOKEN from Kaggle secrets;
+    - data rebuild, checked against both locks;
+    - a 2-step GPU smoke test;
+    - training, then dev selection;
+    - S1 on BFCL, then B0 and S1 on xLAM test;
+    - zips of the results and the adapter.
+- **Decision (mine, reversible):** SFT uses plain transformers `Trainer` + PEFT, not Unsloth / TRL `SFTTrainer` as the Stack line says. Reasons:
+  - it tokenizes the prompt exactly like the eval backend;
+  - it needs no extra install on Kaggle;
+  - it could be tested end to end on CPU before spending GPU hours.
+  TRL is still planned for GRPO in M4.
+- **Measured on the SFT split** (Qwen3 tokenizer): 8.9M tokens in total, of which 0.74M are completion tokens. The median example is 553 tokens, p99 1,327, max 2,285. `max_len` 2,048 drops 4 examples. Batch size is 2 per GPU because a batch of 4 × 2,048 tokens needs about 10 GB just for fp32 logits over the 152k vocabulary.
+- **Checked:**
+  - 90 tests pass; ruff is clean; `make_report.py` still reproduces the M1 summary unchanged.
+  - CPU smoke on a tiny random Qwen3 (2 layers): train 4 steps → checkpoints → resume to step 6 → selection over 3 candidates on 8 dev items → eval with the merged adapter.
+  - Training also ran under Kaggle's versions (transformers 5.20.2, peft 0.21.2). Both versions renamed `group_by_length` to `train_sampling_strategy`; the script handles both names.
+  - **Not checked locally:** fp16 on GPU and training across both GPUs. The notebook's smoke cell does that first.
+- **Note on the secondary metric:** xLAM exact match is strict, so an extra optional argument counts as wrong. In a 10-item local check, qwen3:1.7b in Ollama added `material: "copper"`, a default the tool describes but the gold answer leaves out. xLAM's declared defaults are too noisy to normalize against (e.g. `"default": "copper"` on numeric parameters), so they're left alone. The BFCL grader is unaffected.
+- **Next (user):** push, then run `notebooks/kaggle_sft.ipynb` on Kaggle (T4×2, Internet on, `HF_TOKEN` secret, Save & Run All). Download `s1_results.zip` and `s1_adapter.zip`. Then: unzip, commit, and check "S1 beats B0" with the paired bootstrap.
