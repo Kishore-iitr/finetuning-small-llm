@@ -261,3 +261,14 @@ def test_load_train_split_checks_hash(tmp_path: Path, built):
     write_jsonl(tmp_path / "data/xlam_dev.jsonl", recs[:-1])
     with pytest.raises(RuntimeError, match="differs"):
         load_train_split("dev", lock, tmp_path)
+
+
+def test_redact_tokens_keeps_equality_for_regrading():
+    from toolcall.data import redact_tokens
+
+    tok_a, tok_b = "ghp_" + "a1" * 18, "ghp_" + "b2" * 18
+    line = f'{{"gold": "{tok_a}", "pred": "{tok_a}", "other": "{tok_b}", "short": "ghp_abc"}}'
+    out = json.loads(redact_tokens(line))
+    assert "ghp_a1" not in redact_tokens(line) and out["gold"].startswith("<redacted-token-")
+    assert out["gold"] == out["pred"] != out["other"]
+    assert out["short"] == "ghp_abc"  # not token-shaped: left alone

@@ -222,7 +222,7 @@ def main() -> None:
                     "output_tokens": gen.output_tokens,
                 }
             )
-        write_jsonl(items_path, rows, mode="a")  # checkpoint
+        write_jsonl(items_path, rows, mode="a", redact=True)  # checkpoint
         n_done = len(done) + start + len(chunk)
         acc = sum(r["correct"] for r in rows) / len(rows)
         print(f"  {n_done}/{len(selected)} done, chunk accuracy {acc:.2f}", flush=True)

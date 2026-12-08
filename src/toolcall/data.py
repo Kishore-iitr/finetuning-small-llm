@@ -6,6 +6,7 @@ import hashlib
 import importlib.metadata
 import importlib.util
 import json
+import re
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -47,13 +48,31 @@ def read_jsonl(path: Path) -> list[dict]:
     return [json.loads(line) for line in lines if line.strip()]
 
 
-def write_jsonl(path: Path, rows: Iterable[dict], mode: str = "w") -> None:
-    """Deterministic JSONL (sorted keys, LF endings) so the file hash is stable across OSes."""
+# Some xLAM queries contain strings shaped like GitHub access tokens (ghp_...). A model that
+# copies one into its answer puts it in the per-item file, and GitHub push protection then
+# rejects the commit (2026-12-08). Each such string becomes a placeholder with a hash of it:
+# equal strings stay equal and different ones stay different, so re-grading gives the same result.
+TOKEN_RE = re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{82})\b")
+
+
+def redact_tokens(text: str) -> str:
+    def placeholder(m: re.Match) -> str:
+        return f"<redacted-token-{hashlib.sha256(m.group().encode()).hexdigest()[:12]}>"
+
+    return TOKEN_RE.sub(placeholder, text)
+
+
+def write_jsonl(path: Path, rows: Iterable[dict], mode: str = "w", redact: bool = False) -> None:
+    """Deterministic JSONL (sorted keys, LF endings) so the file hash is stable across OSes.
+
+    redact=True masks token-shaped strings (for committed run outputs, never for data splits).
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, mode, encoding="utf-8", newline="\n") as f:
         for row in rows:
-            f.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+            line = json.dumps(row, ensure_ascii=False, sort_keys=True)
+            f.write((redact_tokens(line) if redact else line) + "\n")
 
 
 def load_bfcl() -> tuple[list[dict], dict[str, str]]:
