@@ -76,8 +76,19 @@ def main() -> None:
     ap.add_argument("--max-steps", type=int, help="stop after N optimizer steps (smoke tests)")
     ap.add_argument("--no-resume", action="store_true", help="ignore existing checkpoints")
     ap.add_argument("--record-dir", default="results/train", help="where the train record goes")
+    ap.add_argument(
+        "--hub-sync",
+        action="store_true",
+        help="upload each checkpoint to the private runs repo as it is saved (Kaggle)",
+    )
     ap.add_argument("--notes", default="")
     args = ap.parse_args()
+    try:
+        from dotenv import load_dotenv
+
+        load_dotenv(ROOT / ".env")
+    except ImportError:
+        pass
 
     # Less fragmentation on 16 GB T4s; must be set before CUDA is initialized.
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
@@ -85,7 +96,13 @@ def main() -> None:
     import transformers
     from packaging.version import Version
     from peft import LoraConfig, get_peft_model
-    from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingArguments
+    from transformers import (
+        AutoModelForCausalLM,
+        AutoTokenizer,
+        Trainer,
+        TrainerCallback,
+        TrainingArguments,
+    )
     from transformers.trainer_utils import get_last_checkpoint
 
     cfg = yaml.safe_load((ROOT / args.config).read_text(encoding="utf-8"))
@@ -171,11 +188,51 @@ def main() -> None:
         ddp_find_unused_parameters=False,
         dataloader_num_workers=2 if cuda else 0,
     )
+    sync = None
+    if args.hub_sync:
+        from toolcall import hub
+
+        class HubCheckpointSync(TrainerCallback):
+            """Rank 0 uploads each checkpoint in the background as soon as it is written."""
+
+            def __init__(self, repo_id: str, remote: str):
+                self.repo_id, self.remote, self.futures, self.failed = repo_id, remote, [], 0
+
+            def push(self, folder: Path, wait: bool) -> None:
+                try:
+                    fut = hub.push(
+                        folder,
+                        f"{self.remote}/{folder.name}",
+                        self.repo_id,
+                        f"{folder.name}",
+                        wait=wait,
+                    )
+                    if fut is not None and not wait:
+                        self.futures.append(fut)
+                except Exception as e:  # never kill training over an upload
+                    self.failed += 1
+                    print(f"WARNING: upload of {folder} failed: {e}", flush=True)
+
+            def on_save(self, args_, state, control, **kwargs):
+                if state.is_world_process_zero:
+                    self.push(Path(args_.output_dir) / f"checkpoint-{state.global_step}", False)
+
+            def finish(self, final: Path) -> None:
+                for fut in self.futures:
+                    try:
+                        fut.result()
+                    except Exception as e:
+                        self.failed += 1
+                        print(f"WARNING: a checkpoint upload failed: {e}", flush=True)
+                self.push(final, True)
+
+        sync = HubCheckpointSync(hub.runs_repo(), f"ckpt/{cfg['system_id']}")
     trainer = Trainer(
         model=model,
         args=targs,
         train_dataset=ListDataset(rows),
         data_collator=PadCollator(tok.pad_token_id),
+        callbacks=[sync] if sync else None,
     )
     last = None if args.no_resume else get_last_checkpoint(args.output_dir)
     if last and rank0:
@@ -189,6 +246,14 @@ def main() -> None:
 
     if not trainer.is_world_process_zero():
         return
+    if sync:
+        sync.finish(final_dir)
+        where = f"https://huggingface.co/{sync.repo_id}/tree/main/{sync.remote}"
+        print(
+            f"{sync.failed} uploads FAILED (see warnings); local copies are complete"
+            if sync.failed
+            else f"checkpoints and final adapter uploaded to {where}"
+        )
     run_id = make_run_id(f"{cfg['system_id']}-train")
     lock = json.loads(TRAIN_LOCK.read_text(encoding="utf-8"))
     log = [

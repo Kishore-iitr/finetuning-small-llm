@@ -70,3 +70,29 @@ def write_json(path: Path, obj: dict) -> None:
     Path(path).write_text(
         json.dumps(obj, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
     )
+
+
+def find_done_run(
+    out_dir: Path, system_id: str, split: str, adapter: str | None, n_full: int, sha256: str
+) -> str | None:
+    """run_id of a finished full run of this system/adapter on this data, else None.
+
+    Lets the Kaggle notebook be re-run after a lost session: finished evals are skipped.
+    """
+    for path in sorted(Path(out_dir).glob("*.json"), reverse=True):
+        try:
+            run = json.loads(path.read_text(encoding="utf-8"))
+            ds = run["dataset"]
+            same = (
+                run["system_id"] == system_id
+                and ds["split"] == split
+                and not ds.get("subset")
+                and ds["n"] == n_full
+                and ds["sha256"] == sha256
+                and run["config"]["system"]["backend"].get("adapter") == adapter
+            )
+        except (KeyError, TypeError, ValueError):
+            continue
+        if same:
+            return run["run_id"]
+    return None

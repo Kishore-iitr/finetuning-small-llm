@@ -236,3 +236,22 @@ _(Claude appends here at the end of each session: date, what was done, run ids, 
   1. The `HF_TOKEN` secret wasn't attached; the notebook now checks it first.
   2. Kaggle's torchao 0.10 makes PEFT refuse to build LoRA layers; the notebook now uninstalls torchao.
   3. The full training run died at step 1 while the 128-example smoke test passed. The likely cause is CUDA out of memory: length-grouped batching puts the longest batch (2 × ~2,048 tokens) first. The batch is now 1 per GPU × 16 accumulation steps (same effective batch of 32), and `expandable_segments` is on. In the running session the user applies this by editing the cloned config, so that run's git sha shows `-dirty`; the full config is in the train record.
+
+### 2026-12-08 — first full S1 run finished on Kaggle, then its files were lost
+- The pipeline ran to the end in an interactive Kaggle session (batch 1 per GPU × 16 accumulation steps; the git sha was dirty because of the config edit). Then the session restarted and `/kaggle/working` was wiped: run JSONs, per-item files, checkpoints and the adapter are all gone. **None of these numbers can be cited.** They exist only as console output the user pasted, and nothing here can reproduce them. Noted only as a guide for the re-run:
+  - Training: 469 steps, 5,502 s on 2×T4, train loss 0.0415; 4 of 15,000 examples dropped for length.
+  - Dev (balanced acc): step 250 0.879, step 350 0.890, final 0.891 (selected).
+  - BFCL: S1 AST 88.3% vs B0 87.4%, paired diff +0.9 [−1.2, +2.9], so **not significant**. Irrelevance 75.8% vs 83.3%, paired diff −7.5 [−11.2, −3.8], a **significant drop**. Parallel went 80.0 → 86.0.
+  - xLAM test exact match: B0 72.9%, S1 82.8%.
+- **Reading (not a tuning decision):**
+  - SFT helps in-distribution (xLAM) and on parallel calls, but the model calls a function more readily on BFCL's near-miss irrelevance items.
+  - The dev split can't see this. Dev no-call accuracy was 97%, because xLAM's no-call examples are mostly easy (see the M2 log).
+  - Changing the S1 recipe because of these BFCL numbers would be tuning on the test set. So S1 is re-run unchanged, and the irrelevance drop is reported as a finding. Any fix belongs to M4 and must be chosen on dev, which would first need near-miss no-call examples to be able to measure it.
+- **Persistence (user's rule from now on, also added to ai-portfolio/CLAUDE.md):**
+  - Kaggle outputs go to the private repo `huggingface.co/kishore-iitr/finetuning-small-llm-runs`, via `scripts/hub_sync.py` (check / push / pull).
+  - `train_sft.py --hub-sync` uploads each checkpoint in the background as it is saved, and the final adapter at the end. PEFT's model cards stay local.
+  - `run_eval.py --skip-if-done` skips finished runs.
+  - Both notebooks pull at the start and push after every step, so after a lost session "Run All" resumes training and skips finished work.
+  - Tested locally with the tiny model: checkpoints uploaded → local copy deleted → pulled back → training resumed from step 4. The results folder round-trips byte for byte. The test checkpoints were then deleted from the Hub.
+  - 93 tests pass.
+- **Next (user):** push, then Run All on `notebooks/kaggle_sft.ipynb`. The `HF_TOKEN` secret must have write access; the current fine-grained token has it. Then, locally: `uv run scripts/hub_sync.py pull --remote results --local results`, make the report, commit.

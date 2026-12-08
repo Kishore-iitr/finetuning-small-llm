@@ -40,6 +40,7 @@ from toolcall.parse import ParsedOutput, parse_structured  # noqa: E402
 from toolcall.prompt import build_messages, load_prompt_config, prompt_sha256  # noqa: E402
 from toolcall.runlog import (  # noqa: E402
     detect_gpu,
+    find_done_run,
     git_sha,
     make_run_id,
     package_versions,
@@ -112,6 +113,11 @@ def main() -> None:
     ap.add_argument("--resume", metavar="RUN_ID", help="continue a run whose items file exists")
     ap.add_argument("--chunk-size", type=int, default=64, help="items per checkpoint")
     ap.add_argument("--adapter", help="PEFT adapter path/id (overrides the system config)")
+    ap.add_argument(
+        "--skip-if-done",
+        action="store_true",
+        help="exit if out-dir already has a full run of this system/adapter on this data",
+    )
     ap.add_argument("--notes", default="")
     args = ap.parse_args()
 
@@ -162,6 +168,18 @@ def main() -> None:
         default_out = "results/dev_runs" if args.dataset == "dev" else "results/runs"
     out_dir = ROOT / (args.out_dir or system_cfg.get("out_dir", default_out))
     suffix = "" if args.dataset == "bfcl" else f"_{args.dataset}"
+    if args.skip_if_done and not args.limit and not args.resume:
+        done = find_done_run(
+            out_dir,
+            system_cfg["system_id"],
+            dataset_info["split"],
+            system_cfg["backend"].get("adapter"),
+            dataset_info["n_full"],
+            dataset_info["sha256"],
+        )
+        if done:
+            print(f"already done: {done} (--skip-if-done)")
+            return
     run_id = args.resume or make_run_id(system_cfg["system_id"] + suffix)
     items_path = out_dir / f"{run_id}.items.jsonl"
     done = (
