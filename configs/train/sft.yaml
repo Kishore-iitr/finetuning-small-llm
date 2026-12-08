@@ -15,10 +15,11 @@ train:
   learning_rate: 2.0e-4
   lr_scheduler: cosine
   warmup_ratio: 0.03
-  # 2 per GPU: a batch of 4 x 2,048 tokens needs ~10 GB just for fp32 logits over the 152k
-  # vocabulary. Effective batch = 2 x 8 x n_gpus (32 on Kaggle 2xT4).
-  per_device_batch_size: 2
-  grad_accum: 8
+  # 1 per GPU: the loss over the 152k vocabulary is computed in fp32, and length-grouped
+  # batching puts the longest batch first. 2 x 2,048 tokens ran out of memory on a T4 at
+  # step 1 (Kaggle, 2026-12-08). Effective batch = 1 x 16 x n_gpus (32 on Kaggle 2xT4).
+  per_device_batch_size: 1
+  grad_accum: 16
   weight_decay: 0.0
   max_grad_norm: 1.0
   logging_steps: 10

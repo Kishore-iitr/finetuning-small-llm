@@ -232,3 +232,7 @@ _(Claude appends here at the end of each session: date, what was done, run ids, 
   - **Not checked locally:** fp16 on GPU and training across both GPUs. The notebook's smoke cell does that first.
 - **Note on the secondary metric:** xLAM exact match is strict, so an extra optional argument counts as wrong. In a 10-item local check, qwen3:1.7b in Ollama added `material: "copper"`, a default the tool describes but the gold answer leaves out. xLAM's declared defaults are too noisy to normalize against (e.g. `"default": "copper"` on numeric parameters), so they're left alone. The BFCL grader is unaffected.
 - **Next (user):** push, then run `notebooks/kaggle_sft.ipynb` on Kaggle (T4×2, Internet on, `HF_TOKEN` secret, Save & Run All). Download `s1_results.zip` and `s1_adapter.zip`. Then: unzip, commit, and check "S1 beats B0" with the paired bootstrap.
+- **2026-12-08, first Kaggle attempts:**
+  1. The `HF_TOKEN` secret wasn't attached; the notebook now checks it first.
+  2. Kaggle's torchao 0.10 makes PEFT refuse to build LoRA layers; the notebook now uninstalls torchao.
+  3. The full training run died at step 1 while the 128-example smoke test passed. The likely cause is CUDA out of memory: length-grouped batching puts the longest batch (2 × ~2,048 tokens) first. The batch is now 1 per GPU × 16 accumulation steps (same effective batch of 32), and `expandable_segments` is on. In the running session the user applies this by editing the cloned config, so that run's git sha shows `-dirty`; the full config is in the train record.

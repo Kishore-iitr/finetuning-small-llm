@@ -79,6 +79,8 @@ def main() -> None:
     ap.add_argument("--notes", default="")
     args = ap.parse_args()
 
+    # Less fragmentation on 16 GB T4s; must be set before CUDA is initialized.
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     import torch
     import transformers
     from packaging.version import Version
