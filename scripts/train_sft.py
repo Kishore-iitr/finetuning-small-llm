@@ -234,6 +234,9 @@ def main() -> None:
         data_collator=PadCollator(tok.pad_token_id),
         callbacks=[sync] if sync else None,
     )
+    # Every rank looks for a checkpoint to resume from; only rank 0 would create the folder,
+    # so on a fresh start rank 1 could find it missing (Kaggle, 2026-12-08).
+    Path(args.output_dir).mkdir(parents=True, exist_ok=True)
     last = None if args.no_resume else get_last_checkpoint(args.output_dir)
     if last and rank0:
         print(f"resuming from {last}")
