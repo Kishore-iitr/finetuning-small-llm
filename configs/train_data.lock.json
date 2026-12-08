@@ -5,7 +5,7 @@
     "filename": "xlam_function_calling_60k.json",
     "file_sha256": "4ef5c6f0dc552f2231f93f5853a9ef431e9e806d7aa514d0f6b615606ce576c6"
   },
-  "config_sha256": "7dd45e42f2c1fd0519e568db529941bc57c18b02a0d9d7124b4d238a584d926a",
+  "config_sha256": "b4e94fbac450b9a46fde84c1413438075cde9388f2e8bf56ca080801be90182b",
   "seed": 13,
   "files": {
     "dev": {
@@ -27,6 +27,16 @@
       "file": "data/splits/xlam_sft.jsonl",
       "n": 15000,
       "sha256": "c383f31d6ff94502a7fba260d4ba8b64788fb6d25251e207e4b85c81402c551b"
+    },
+    "dev_single": {
+      "file": "data/splits/xlam_dev_single.jsonl",
+      "n": 300,
+      "sha256": "cb6e48e6b7efe9e09470f5d7f12e5b444c84e96eb1e0e45cd30f480171b753af"
+    },
+    "grpo_mix": {
+      "file": "data/splits/xlam_grpo_mix.jsonl",
+      "n": 3000,
+      "sha256": "c7e7d36b56bc095ad0d485f56097e3a2ab553a0ceef2be13123e312a6c76a3b5"
     }
   },
   "stats": {
@@ -72,6 +82,25 @@
         },
         "multi_call_share": 0.524,
         "mean_tools": 2.76
+      },
+      "dev_single": {
+        "n": 300,
+        "kinds": {
+          "nocall_single": 300
+        },
+        "multi_call_share": null,
+        "mean_tools": 1.0
+      },
+      "grpo_mix": {
+        "n": 3000,
+        "kinds": {
+          "call": 2550,
+          "nocall_dropped": 150,
+          "nocall_single": 150,
+          "nocall_random": 150
+        },
+        "multi_call_share": 0.5102,
+        "mean_tools": 2.68
       }
     },
     "n_unusable": 260,

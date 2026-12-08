@@ -111,6 +111,9 @@ def build_splits(
         rng.shuffle(records)
         splits[split] = records
 
+    if "hard_nocall" in cfg:
+        splits.update(_hard_nocall(pool, splits["grpo"], cfg["hard_nocall"], reply, rng))
+
     stats = {"n_rows": len(rows), "removed_exact_query_match": removed, "per_split": {}}
     for split, recs in splits.items():
         calls = [r for r in recs if r["kind"] == "call"]
@@ -125,6 +128,41 @@ def build_splits(
             else None,
         }
     return splits, stats
+
+
+def _single_tool(row: dict, split: str, reply: str, rng: random.Random) -> dict:
+    spare = sorted(
+        (t for t in row["tools"] if t["function"]["name"] not in _called(row)),
+        key=lambda t: t["function"]["name"],
+    )
+    return _record(row, split, "nocall_single", [rng.choice(spare)], [], reply)
+
+
+def _hard_nocall(pool: _Pool, grpo: list[dict], cfg: dict, reply: str, rng: random.Random):
+    """One-tool near misses (M4, 2026-12-08): the query with ONE of its own tools that the
+    gold answer doesn't call. Built after the four frozen splits, from rows none of them use,
+    so those splits stay byte-identical.
+
+    dev_single: a dev set of these alone (measures near-miss no-call on dev).
+    grpo_mix:   the grpo split with its no-call share split three ways: the first
+                `grpo_single` dropped and random examples (in split order) plus as many new
+                one-tool ones. Same size, same call examples, same 15% no-call.
+    """
+    n_dev, n_grpo = cfg["dev_single"], cfg["grpo_single"]
+    src = pool.take(n_dev + n_grpo, has_spare_tools)
+    dev = [_single_tool(r, "dev_single", reply, rng) for r in src[:n_dev]]
+    single = [_single_tool(r, "grpo_mix", reply, rng) for r in src[n_dev:]]
+    keep = {"call": None, "nocall_dropped": n_grpo, "nocall_random": n_grpo}
+    taken: Counter = Counter()
+    mix = []
+    for r in grpo:
+        limit = keep[r["kind"]]
+        if limit is None or taken[r["kind"]] < limit:
+            taken[r["kind"]] += 1
+            mix.append({**r, "split": "grpo_mix"})
+    mix += single
+    rng.shuffle(mix)
+    return {"dev_single": dev, "grpo_mix": mix}
 
 
 def function_name_overlap(splits: dict[str, list[dict]], test_items: list[dict]) -> dict:

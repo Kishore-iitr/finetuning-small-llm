@@ -1,7 +1,9 @@
 """Build the xLAM training splits (M2) and the contamination report.
 
-Writes data/splits/xlam_{sft,grpo,dev,xlam_test}.jsonl, freezes their hashes in
-configs/train_data.lock.json and writes results/data_report.md.
+Writes data/splits/xlam_{sft,grpo,dev,xlam_test}.jsonl, plus (M4) xlam_dev_single.jsonl and
+xlam_grpo_mix.jsonl with one-tool no-call examples, freezes their hashes in
+configs/train_data.lock.json and writes results/data_report.md. A split new to the lock is
+added to it; a split already in it must reproduce the same bytes.
 
 Needs the gated xLAM file: accept the license on its Hugging Face page and put HF_TOKEN in
 .env (or pass --xlam-file with a local copy). Re-running reproduces the same bytes; if they
@@ -67,14 +69,16 @@ def write_report(path: Path, lock: dict, overlap: dict) -> None:
         ),
         "",
         "| Split | n | call | no-call (dropped answer) | no-call (random tools) "
-        "| multi-call share of calls | mean tools |",
-        "|---|---|---|---|---|---|---|",
+        "| no-call (one tool) | multi-call share of calls | mean tools |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for split, st in s["per_split"].items():
         k = st["kinds"]
         lines.append(
             f"| {split} | {st['n']} | {k.get('call', 0)} | {k.get('nocall_dropped', 0)} "
-            f"| {k.get('nocall_random', 0)} | {st['multi_call_share']} | {st['mean_tools']} |"
+            f"| {k.get('nocall_random', 0)} | {k.get('nocall_single', 0)} "
+            f"| {st['multi_call_share'] if st['multi_call_share'] is not None else '–'} "
+            f"| {st['mean_tools']} |"
         )
     lines += [
         "",
@@ -156,7 +160,10 @@ def main() -> None:
     lock_path = ROOT / args.lock
     if lock_path.exists() and not args.force:
         old = json.loads(lock_path.read_text(encoding="utf-8"))
-        changed = [s for s in files if old["files"].get(s, {}).get("sha256") != files[s]["sha256"]]
+        changed = [
+            s for s in old["files"] if old["files"][s]["sha256"] != files.get(s, {}).get("sha256")
+        ]
+        added = [s for s in files if s not in old["files"]]
         if changed:
             for tmp, _ in staged.values():
                 tmp.unlink()
@@ -165,6 +172,9 @@ def main() -> None:
                 "(use --force to re-freeze, and note it in PROJECT.md)."
             )
         print(f"Splits match {args.lock}.")
+        if added:  # new splits only (frozen ones unchanged): extend the lock
+            lock_path.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8", newline="\n")
+            print(f"Added to {args.lock}: {added}")
     else:
         lock_path.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8", newline="\n")
         print(f"Wrote {args.lock}")

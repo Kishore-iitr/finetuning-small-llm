@@ -1,6 +1,7 @@
 """xLAM conversion, split building and the training-data lock, on a synthetic xLAM-like set."""
 
 import json
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -272,3 +273,31 @@ def test_redact_tokens_keeps_equality_for_regrading():
     assert "ghp_a1" not in redact_tokens(line) and out["gold"].startswith("<redacted-token-")
     assert out["gold"] == out["pred"] != out["other"]
     assert out["short"] == "ghp_abc"  # not token-shaped: left alone
+
+
+def test_hard_nocall_leaves_frozen_splits_identical(rows, built):
+    cfg = {**CFG, "hard_nocall": {"dev_single": 5, "grpo_single": 2}}
+    splits, _ = build_splits(rows, {normalize_query(TEST_QUERY)}, cfg, seed=13)
+    for name in ("dev", "xlam_test", "grpo", "sft"):
+        assert splits[name] == built[0][name]
+
+    by_src = {r["source_id"]: r for r in rows}
+    single = splits["dev_single"]
+    assert len(single) == 5 and {r["kind"] for r in single} == {"nocall_single"}
+    for r in single:
+        called = {c["name"] for c in by_src[r["source_id"]]["answer"]}
+        assert len(r["tools"]) == 1 and r["tools"][0]["function"]["name"] not in called
+        assert r["answer"] == [] and r["reply"] == CFG["nocall"]["reply"]
+
+    mix = splits["grpo_mix"]
+    kinds = Counter(r["kind"] for r in mix)
+    assert kinds == {"call": 20, "nocall_dropped": 2, "nocall_random": 2, "nocall_single": 2}
+    grpo_ids = {r["id"] for r in built[0]["grpo"]}
+    assert {r["id"] for r in mix if r["kind"] != "nocall_single"} <= grpo_ids
+    assert {r["id"] for r in built[0]["grpo"] if r["kind"] == "call"} <= {r["id"] for r in mix}
+
+    used = [r["source_id"] for name in ("dev", "xlam_test", "grpo", "sft") for r in splits[name]]
+    new = [r["source_id"] for r in single] + [
+        r["source_id"] for r in mix if r["kind"] == "nocall_single"
+    ]
+    assert len(set(new)) == len(new) and not set(new) & set(used)

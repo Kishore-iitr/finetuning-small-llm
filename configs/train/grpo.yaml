@@ -1,0 +1,42 @@
+# S2: GRPO from the S1 adapter (results/train/S1_selection.json) on the xLAM GRPO data.
+# Used by scripts/train_grpo.py; checkpoint selection on dev by scripts/select_checkpoint.py,
+# with the same rule as S1.
+system_id: S2
+model: base
+data:
+  # grpo or grpo_mix (configs/train_data.lock.json). Chosen before training by
+  # scripts/choose_grpo_split.py from B0 and S1 on dev_single (user decision 2026-12-08):
+  # grpo_mix if S1 declines fewer one-tool near misses than B0, else grpo.
+  split: grpo
+  max_prompt_tokens: 1536    # drops 1-2 of 3,000 (p99 ~1,210, max 2,147 tokens)
+reward:
+  # PROJECT.md "GRPO reward". Each component is a unit score; reward = sum(weight x score).
+  weights: {format: 0.2, name: 0.3, args: 0.5, hallucination: -0.2, nocall: 1.0}
+grpo:
+  num_generations: 8
+  max_completion_length: 256   # gold answers: p99 140, max 292 tokens (2 of 3,000 above 256)
+  temperature: 1.0             # TRL defaults: plain sampling
+  top_p: 1.0
+  top_k: 0
+  beta: 0.0                    # no KL term and no reference model (TRL default)
+  loss_type: dapo              # TRL default
+  scale_rewards: group         # TRL default: advantages scaled by the group's std
+  mask_truncated_completions: true   # a cut-off answer is left out of the loss
+train:
+  max_steps: 500             # PROJECT.md: ~500 steps, 8 generations per prompt
+  learning_rate: 1.0e-5
+  lr_scheduler: cosine
+  warmup_ratio: 0.03
+  # Completions per optimizer step = 2 x 8 x n_gpus = 32 on Kaggle 2xT4 = 4 prompts x 8.
+  # 500 steps = 2,000 prompts (about 2/3 of an epoch).
+  per_device_batch_size: 2
+  grad_accum: 8
+  weight_decay: 0.0
+  max_grad_norm: 1.0
+  logging_steps: 5
+  save_steps: 50             # resume point if the Kaggle session dies
+  gradient_checkpointing: true
+  seed: 13
+select:
+  fractions: [0.5, 0.75]     # same rule as S1: nearest checkpoints + final, best on dev
+  metric: balanced_acc

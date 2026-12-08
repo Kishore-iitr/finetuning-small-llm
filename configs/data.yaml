@@ -16,3 +16,10 @@ splits:
   xlam_test: {calls: 850,   nocall: 150}    # 1,000, 15% no-call; secondary metric only
   grpo:      {calls: 2550,  nocall: 450}    # 3,000, 15% no-call
   sft:       {calls: 12750, nocall: 2250}   # 15,000, 15% no-call
+
+# M4 (user decision 2026-12-08): one-tool near-miss no-call examples, built after the four
+# splits above from rows they don't use (so those stay byte-identical). The idea came from
+# S1's drop on BFCL irrelevance; whether GRPO uses grpo_mix is decided on dev_single.
+hard_nocall:
+  dev_single: 300    # dev set: query + one of its own tools that the answer doesn't call
+  grpo_single: 150   # grpo_mix = grpo with no-call 150 dropped + 150 random + 150 one-tool

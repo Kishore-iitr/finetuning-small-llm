@@ -100,9 +100,10 @@ def main() -> None:
     ap.add_argument("--limit", type=int, help="stratified subset of N items (smoke tests only)")
     ap.add_argument(
         "--dataset",
-        choices=["bfcl", "dev", "xlam_test"],
+        choices=["bfcl", "dev", "dev_single", "xlam_test"],
         default="bfcl",
-        help="bfcl = the frozen test set (default); dev / xlam_test = held-out xLAM splits",
+        help="bfcl = the frozen test set (default); dev / xlam_test = held-out xLAM splits; "
+        "dev_single = one-tool near-miss no-call dev items",
     )
     ap.add_argument(
         "--out-dir",
@@ -165,7 +166,7 @@ def main() -> None:
             "n_full": tlock["files"][args.dataset]["n"],
             "sha256": tlock["files"][args.dataset]["sha256"],
         }
-        default_out = "results/dev_runs" if args.dataset == "dev" else "results/runs"
+        default_out = "results/runs" if args.dataset == "xlam_test" else "results/dev_runs"
     out_dir = ROOT / (args.out_dir or system_cfg.get("out_dir", default_out))
     suffix = "" if args.dataset == "bfcl" else f"_{args.dataset}"
     if args.skip_if_done and not args.limit and not args.resume:

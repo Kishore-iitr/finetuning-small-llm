@@ -274,3 +274,37 @@ _(Claude appends here at the end of each session: date, what was done, run ids, 
 - **Reading:** SFT on xLAM clearly helps in-distribution. It transfers only weakly to BFCL calls, and it hurts BFCL no-call. xLAM's no-call examples are easy: dev no-call accuracy is 97%, against 75% on BFCL irrelevance. So the M4 reward and data can target near-miss no-call cases. Any choice must be made on dev, which first needs near-miss no-call dev items to be able to measure it.
 - **Next:** M4 (GRPO, S2), starting from the S1 `final` adapter, which is in the Hub runs repo.
 - **Push blocked, then fixed (2026-12-08):** GitHub push protection rejected the M3 commit. A string shaped like a GitHub access token (`ghp_…`) from an xLAM test query appeared in the B0 and S1 per-item files, because the models copied it into a tool argument. `run_eval.py` now masks such strings when it writes per-item files, as `<redacted-token-<sha256[:12]>>`. Equal strings stay equal, so re-grading a file gives the same result. The two files were masked the same way, and their metrics are unchanged. The data splits are not touched, so their hashes stand. The unpushed commits were redone so that no commit contains the string.
+
+### 2026-12-09 — M4 code done (GRPO, S2); the Kaggle run is pending
+- **User decision (2026-12-08): "measure first".** GRPO's no-call examples are the easy kinds: S1 declines 99.3% of the random-tools ones and 94.8% of the dropped-answer ones on dev, but only 75.4% of BFCL irrelevance items. So a third, harder kind is built: **one tool**, meaning the query plus ONE of its own tools that the gold answer doesn't call.
+  - B0 and S1 are measured on a dev set of these first. If S1 declines fewer of them than B0, GRPO trains on `grpo_mix`, otherwise on `grpo`.
+  - In `grpo_mix` the 15% no-call share is split three ways: 150 random, 150 dropped and 150 one-tool. Same size and the same 2,550 call examples.
+  - `scripts/choose_grpo_split.py` applies the rule (point estimates; the paired CI is recorded) and writes `results/train/S2_data_choice.json`.
+  - **Disclosure:** the idea for this kind came from S1's drop on BFCL irrelevance, a test-set result. The choice itself uses dev data only.
+- **Data:** `dev_single` (300) and `grpo_mix` (3,000) are built after the four frozen splits, from xLAM rows none of them use.
+  - The four frozen splits came out byte-identical. The lock gained the two new entries (`dev_single` sha `cb6e48e6b7ef`, `grpo_mix` sha `c7e7d36b56bc`).
+  - `prepare_train_data.py` now adds a new split to the lock but still stops if an existing split changes.
+  - I read 30 `dev_single` items. 29 are clear misses. One is borderline: xLAM 19363 asks for a stock summary and gets a stock-profile tool; it was kept.
+  - xLAM tool lists are often mixed-domain, so the one spare tool is often unrelated rather than a near miss.
+- **Reward** (`src/toolcall/reward.py`, 10 tests):
+  - As in the spec. Each component is a unit score (a rate), and the weights are in `configs/train/grpo.yaml`.
+  - Choices the spec leaves open: "format" needs at least one parsed call, so refusing a call item earns nothing. "args" is the share of gold (function, argument, value) triples matched as multisets, with values type-normalized as in the grader; extra arguments are free. A gold answer with no arguments scores args = name.
+- **Trainer** (`scripts/train_grpo.py`):
+  - TRL 1.19 `GRPOTrainer`, continuing the S1 adapter. As in M3, Unsloth is not used.
+  - Prompts are rendered exactly as the eval backend renders them. The five components are separate reward functions, so TRL logs each one's mean.
+  - Settings: 500 steps, 4 prompts × 8 samples per step on 2 GPUs (about 2/3 of an epoch), lr 1e-5 cosine with 3% warmup, temperature 1.0, beta 0 (no KL term, no reference model; TRL's default), loss `dapo`, cut-off answers masked.
+  - Limits: prompts up to 1,536 tokens (drops 1–2 of 3,000); answers up to 256 tokens (gold max 292; 2 of 3,000 are longer).
+  - Checkpoints every 50 steps go to the Hub; a re-run resumes.
+- **Other changes:**
+  - `HubCheckpointSync` moved to `src/toolcall/hub_callback.py`, shared by SFT and GRPO.
+  - The Python floor is raised to 3.11, because TRL needs it.
+  - `run_eval.py` accepts `--dataset dev_single`.
+  - The report adds GRPO reward curves (small multiples, `results/figures/grpo_rewards.png`) and a `dev_single` table.
+  - `select_checkpoint.py` is reused for S2 with S1's rule: the checkpoints nearest 50% and 75% of training plus final, best `balanced_acc` on dev.
+- **Checks:**
+  - CPU smoke test on the tiny Qwen3: 2 GRPO steps from a tiny adapter, resume to step 4, then the eval loads the GRPO adapter on `dev_single`.
+  - 107 tests pass.
+  - fp16 and two-GPU GRPO are untested until the notebook's smoke cell runs.
+- **Next (user):** push, then run `notebooks/kaggle_grpo.ipynb` (T4×2, Internet on, `HF_TOKEN` with write access).
+  - Estimate: about 5–7 h, roughly 10–14 of the ~30 free GPU-hours a week. GRPO speed on T4 is a first guess, and the training log shows the real pace.
+  - Then, locally: pull `results`, build the report, and read 30 S2 failures on dev. The M4 done-when needs these failure notes and the curves.

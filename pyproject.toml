@@ -3,7 +3,7 @@ name = "finetune-small-llm"
 version = "0.1.0"
 description = "Qwen3-1.7B LoRA fine-tuning for function calling: base vs SFT vs SFT+GRPO on BFCL"
 # >=3.10 so the same package installs into Kaggle's Python; local dev uses 3.12 (.python-version).
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
   "bfcl-eval==2026.3.23",   # pinned BFCL version: test data + AST checker
   "pyyaml>=6",
@@ -16,7 +16,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-hf = ["torch>=2.4", "transformers>=4.51", "accelerate>=1.0", "peft>=0.13"]
+hf = [
+    "torch>=2.4",
+    "transformers>=4.51",
+    "accelerate>=1.0",
+    "peft>=0.13",
+    "trl>=1.19",
+]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]

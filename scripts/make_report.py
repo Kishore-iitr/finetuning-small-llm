@@ -123,6 +123,66 @@ def chart(systems: dict, path: Path) -> None:
     plt.close(fig)
 
 
+GRPO_PANELS = [  # (log key, panel title, y-limits)
+    ("reward", "Total reward (weighted sum)", (-0.2, 1.0)),
+    ("rewards/format/mean", "Format: parses into a call", (0, 1)),
+    ("rewards/name/mean", "Function names match gold", (0, 1)),
+    ("rewards/args/mean", "Gold arguments matched (share)", (0, 1)),
+    ("rewards/hallucination/mean", "Calls a function not in the tools", (0, 1)),
+    ("rewards/nocall/mean", "No-call items: declined", (0, 1)),
+]
+
+
+def latest_train_record(system_id: str) -> dict | None:
+    paths = sorted((ROOT / "results" / "train").glob(f"*_{system_id}-train.json"))
+    return json.loads(paths[-1].read_text(encoding="utf-8")) if paths else None
+
+
+def grpo_chart(record: dict, path: Path, window: int = 5) -> None:
+    """Small multiples, one per reward component: the logged mean (thin, gray) and its
+    rolling mean over `window` logs (S2's colour). Components are unit scores."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    log = [h for h in record["log_history"] if "reward" in h]
+    fig, axes = plt.subplots(2, 3, figsize=(10, 5.4), dpi=150, sharex=True)
+    for ax, (key, title, ylim) in zip(axes.flat, GRPO_PANELS, strict=True):
+        pts = [(h["step"], h[key]) for h in log if h.get(key) is not None]
+        if pts:
+            xs, ys = zip(*pts, strict=True)
+            smooth = []
+            for i in range(len(ys)):
+                win = ys[max(0, i - window + 1) : i + 1]
+                smooth.append(sum(win) / len(win))
+            ax.plot(xs, ys, color="#c8c8c8", linewidth=1.0, zorder=2)
+            ax.plot(xs, smooth, color=COLORS["S2"], linewidth=2.0, zorder=3)
+        ax.set_title(title, loc="left", fontsize=9.5, color="#191919")
+        ax.set_ylim(*ylim)
+        ax.grid(axis="y", color="#e6e6e6", linewidth=0.8, zorder=0)
+        for side in ("top", "right", "left"):
+            ax.spines[side].set_visible(False)
+        ax.spines["bottom"].set_color("#bbbbbb")
+        ax.tick_params(colors="#666666", length=0, labelsize=8)
+    for ax in axes[1]:
+        ax.set_xlabel("GRPO step", color="#666666", fontsize=9)
+    cfg = record["config"]
+    fig.suptitle(
+        f"S2 GRPO training: {record['steps']} steps, {cfg['prompts_per_step']} prompts x "
+        f"{cfg['train']['grpo']['num_generations']} samples per step, split {cfg['split']}. "
+        f"Gray: logged mean; colour: rolling mean of {window} logs",
+        x=0.01,
+        ha="left",
+        fontsize=10,
+        color="#191919",
+    )
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
+
+
 def resume_bullets(systems: dict) -> str:
     text = (ROOT / "PROJECT.md").read_text(encoding="utf-8")
     section = text.split("## Resume bullets", 1)[1].split("\n## ", 1)[0]
@@ -245,6 +305,50 @@ def main() -> None:
                         f"n = {res['n_paired']} paired items"
                     )
 
+    single = load_runs(ROOT / "results" / "dev_runs", split="dev_single")
+    if single:
+        lines += [
+            "",
+            "## Dev diagnostic: one-tool near-miss no-call items (`dev_single`)",
+            "",
+            "Each item is an xLAM query given one of its own tools that the answer doesn't call; "
+            "the right answer is no call. Dev data: used to choose the GRPO split, never test.",
+            "",
+            "| System | n | Declined (%) | Run |",
+            "|---|---|---|---|",
+        ]
+        for sid, (run, rows) in single.items():
+            m = summarize(rows)
+            cells = [str(m["n"]), cell(rows, m, "acc_nocall", args.n_boot), run["run_id"]]
+            lines.append("| " + " | ".join([sid, *cells]) + " |")
+        pairs = [("B0", "S1"), ("S1", "S2"), ("B0", "S2")]
+        diffs = []
+        for base, other in pairs:
+            if base in single and other in single:
+                res = paired_bootstrap(
+                    single[other][1], single[base][1], "acc_nocall", n_boot=args.n_boot
+                )
+                if res:
+                    diffs.append(
+                        f"- {other} − {base}: {100 * res['diff']:+.1f} pts "
+                        f"[95% CI {100 * res['ci95'][0]:+.1f}, {100 * res['ci95'][1]:+.1f}], "
+                        f"n = {res['n_paired']} paired items"
+                    )
+        if diffs:
+            lines += ["", "Paired comparisons (same items):", "", *diffs]
+
+    grpo = latest_train_record("S2")
+    if grpo:
+        grpo_chart(grpo, ROOT / "results" / "figures" / "grpo_rewards.png")
+        lines += [
+            "",
+            "## S2 GRPO training curves",
+            "",
+            f"Train record `{grpo['run_id']}` (split `{grpo['config']['split']}`, "
+            f"{grpo['steps']} steps, {grpo['gpu_hours']} GPU-hours).",
+            "",
+            "![GRPO reward curves](figures/grpo_rewards.png)",
+        ]
     summary = "\n".join(lines) + "\n"
     (ROOT / "results" / "summary.md").write_text(summary, encoding="utf-8", newline="\n")
     (ROOT / "results" / "resume_bullets.md").write_text(

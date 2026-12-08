@@ -44,3 +44,15 @@ def prompt_and_completion(tokenizer, chat: dict, enable_thinking: bool = False) 
     if not full.startswith(prompt):
         raise ValueError("chat template: the full conversation does not start with the prompt")
     return prompt, full[len(prompt) :]
+
+
+def render_prompt(tokenizer, record: dict, prompt_cfg: dict, enable_thinking: bool = False) -> str:
+    """The prompt text the eval backend sends for this record (GRPO samples from it)."""
+    chat = to_chat(record, prompt_cfg)
+    return tokenizer.apply_chat_template(
+        chat["messages"][:-1],
+        tools=chat["tools"],
+        add_generation_prompt=True,
+        tokenize=False,
+        enable_thinking=enable_thinking,
+    )
