@@ -11,3 +11,4 @@ models/
 *.gguf
 *.safetensors
 results/smoke/
+exports/

@@ -235,6 +235,10 @@ def main() -> None:
     notes = [args.notes] if args.notes else []
     if backend_type == "hf":
         notes.append("hf backend: latency_s is batch time / batch size (throughput, not latency).")
+    if backend_type == "ollama_raw":
+        notes.append(
+            "ollama_raw backend: one request at a time; latency_s is per-request wall time."
+        )
     if args.resume:
         notes.append("resumed run: duration_s covers the last session only.")
     run = {
@@ -249,6 +253,7 @@ def main() -> None:
                 "fewshot": fewshot,
                 "system_sha256": prompt_sha256(prompt_cfg, fewshot),
             },
+            "backend_info": backend.info() if hasattr(backend, "info") else None,
             "bfcl_eval_version": BFCL_VERSION,
             "grader": "bfcl_eval ast_checker (unmodified, model_config stub); irrelevance = "
             "parses and makes no call"

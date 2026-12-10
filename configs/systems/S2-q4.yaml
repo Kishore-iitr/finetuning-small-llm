@@ -1,0 +1,16 @@
+# M5: the deployed version. S2's adapter merged into the base, converted to GGUF (f16) and
+# quantized to Q4_K_M by Ollama (scripts/export_gguf.py). Runs on the laptop GPU.
+# The prompt is rendered by the HF chat template and sent raw, so it is byte-identical to
+# the prompt S2 saw on Kaggle; only the weights' precision and the runtime differ.
+system_id: S2-q4
+description: "S2 merged, GGUF Q4_K_M in Ollama on the laptop; prompt from the HF chat template, sent raw"
+model: base               # tokenizer + chat template (pinned revision); weights come from Ollama
+fewshot: false
+backend:
+  type: ollama_raw
+  model_name: "toolcall-s2:q4_k_m"   # created by scripts/export_gguf.py
+  num_predict: 512        # same cap as the HF eval (max_new_tokens)
+  num_ctx: 8192           # longer prompts are reported as errors, never truncated
+  temperature: 0
+  seed: 0
+hardware: "RTX 3050 Laptop 4GB (Ollama)"

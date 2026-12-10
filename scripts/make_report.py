@@ -183,6 +183,197 @@ def grpo_chart(record: dict, path: Path, window: int = 5) -> None:
     plt.close(fig)
 
 
+MEMORY_SYSTEMS = ["B0", "S2", "S2-q4", "REF"]
+
+
+def load_sizes() -> dict:
+    """Measured weight sizes (scripts/model_sizes.py); {} until that script has run."""
+    path = ROOT / "results" / "model_sizes.json"
+    if not path.exists():
+        return {}
+    return {k: v for k, v in json.loads(path.read_text(encoding="utf-8"))["systems"].items() if v}
+
+
+def memory_chart(systems: dict, sizes: dict, path: Path) -> bool:
+    """Chart 3: overall AST vs. model weights (GB, log scale), one labelled point per system."""
+    pts = [
+        (sid, sizes[sid]["gb"], 100 * systems[sid][2]["ast_overall"])
+        for sid in MEMORY_SYSTEMS
+        if sid in systems and sid in sizes and "ast_overall" in systems[sid][2]
+    ]
+    if len(pts) < 2:
+        return False
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(6.4, 4.2), dpi=150)
+    for sid, gb, acc in pts:
+        ax.scatter(gb, acc, s=70, color=COLORS.get(sid, "#9c9c9c"), zorder=3, edgecolor="white")
+        # Label above the point, or below it when a point at about the same size is higher.
+        below = any(abs(g / gb - 1) < 0.15 and a > acc for s2, g, a in pts if s2 != sid)
+        ax.annotate(
+            f"{sid}  {acc:.1f}% · {gb:.1f} GB",
+            (gb, acc),
+            xytext=(0, -9 if below else 9),
+            textcoords="offset points",
+            ha="center",
+            va="top" if below else "bottom",
+            fontsize=9,
+            color="#191919",
+        )
+    ax.set_xscale("log")
+    gbs = [g for _, g, _ in pts]
+    lo, hi = min(gbs) / 2.2, max(gbs) * 2.2
+    ax.set_xlim(lo, hi)
+    ticks = [t for t in (0.5, 1, 2, 4, 8, 16, 32, 64) if lo <= t <= hi]
+    ax.set_xticks(ticks, [f"{t:g}" for t in ticks])
+    ax.minorticks_off()
+    accs = [a for _, _, a in pts]
+    ax.set_ylim(max(0, min(accs) - 6), min(100, max(accs) + 4))
+    ax.set_xlabel("Model weights (GB, log scale)", color="#555555")
+    ax.set_ylabel("BFCL overall AST (%)", color="#555555")
+    n = systems[pts[0][0]][0]["dataset"]["n"]
+    ax.set_title(f"Accuracy vs. model memory (n = {n} test items)", loc="left", fontsize=11)
+    ax.grid(color="#e6e6e6", linewidth=0.8, zorder=0)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.tick_params(colors="#555555", length=0)
+    fig.tight_layout()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path)
+    plt.close(fig)
+    return True
+
+
+def deployment_section(systems: dict, sizes: dict, n_boot: int) -> list[str]:
+    """M5: Q4 retention, latency on the laptop, model memory and training compute."""
+    if "S2-q4" not in systems:
+        return []
+    q4_run, q4_rows, q4m = systems["S2-q4"]
+    lines = ["", "## Deployment: S2-q4 (GGUF Q4_K_M in Ollama) on the laptop", ""]
+    if "S2" in systems and systems["S2"][2].get("ast_overall"):
+        s2m = systems["S2"][2]
+        lines.append(
+            f"- Q4 retention, overall AST: {pct(q4m['ast_overall'])} / {pct(s2m['ast_overall'])} "
+            f"= {100 * q4m['ast_overall'] / s2m['ast_overall']:.1f}% of S2 (fp16, Kaggle)"
+        )
+        for metric in ("ast_overall", "irrelevance_acc"):
+            res = paired_bootstrap(q4_rows, systems["S2"][1], metric, n_boot=n_boot)
+            if res:
+                lines.append(
+                    f"- S2-q4 − S2, {metric}: {100 * res['diff']:+.1f} pts "
+                    f"[95% CI {100 * res['ci95'][0]:+.1f}, {100 * res['ci95'][1]:+.1f}], "
+                    f"n = {res['n_paired']} paired items"
+                )
+    timed = [r for r in q4_rows if r["latency_s"] > 0]
+    if timed:
+        lat = summarize(timed)
+        lines.append(
+            f"- Latency per request ({len(timed)} BFCL prompts sent one at a time; "
+            f"{q4_run['hardware']}): p50 {lat['latency_p50_s']:.2f} s, "
+            f"p95 {lat['latency_p95_s']:.2f} s, {lat['tokens_per_s']:.1f} output tokens/s"
+        )
+    checks = sorted((ROOT / "results" / "checks").glob(f"*_vs_{q4_run['run_id']}.json"))
+    if checks:
+        chk = json.loads(checks[-1].read_text(encoding="utf-8"))
+        first = next(v for k, v in chk.items() if k.startswith("first_"))
+        alls = chk["all_shared"]
+        lines.append(
+            f"- HF vs GGUF check (`{checks[-1].name}`): on the first {first['n']} items "
+            f"{pct(first['same_calls'])}% identical calls, {pct(first['same_verdict'])}% same "
+            f"verdict; on all {alls['n']}: {pct(alls['same_calls'])}% and "
+            f"{pct(alls['same_verdict'])}%"
+        )
+    lines.append("- Marginal cost: $0 (local inference)")
+    gpu_h = []
+    for sid in ("S1", "S2"):
+        rec = latest_train_record(sid)
+        if rec and rec.get("gpu_hours") is not None:
+            gpu_h.append(f"{sid} {rec['gpu_hours']} GPU-hours (`{rec['run_id']}`)")
+    if gpu_h:
+        lines.append("- One-time training compute (Kaggle 2×T4): " + "; ".join(gpu_h))
+    rows = [sid for sid in MEMORY_SYSTEMS if sid in sizes]
+    if rows:
+        lines += [
+            "",
+            "| System | Weights (GB) | Overall AST | Irrelevance | Size source |",
+            "|---|---|---|---|---|",
+        ]
+        for sid in rows:
+            m = systems.get(sid, (None, None, {}))[2]
+            lines.append(
+                f"| {sid} | {sizes[sid]['gb']:.2f} | {pct(m.get('ast_overall'))} | "
+                f"{pct(m.get('irrelevance_acc'))} | {sizes[sid]['source']} |"
+            )
+    if memory_chart(systems, sizes, ROOT / "results" / "figures" / "accuracy_vs_memory.png"):
+        lines += ["", "![Accuracy vs. model memory](figures/accuracy_vs_memory.png)"]
+    return lines
+
+
+HEADLINE_SYSTEMS = ["B0", "S1", "S2", "S2-q4", "REF"]
+README_START, README_END = "<!-- results:start -->", "<!-- results:end -->"
+
+
+def headline(systems: dict, sizes: dict, n_boot: int) -> str:
+    """The README / model-card table: headline systems, the main paired claim, the charts."""
+    sids = [s for s in HEADLINE_SYSTEMS if s in systems]
+    if not sids:
+        return "_No full test-set runs yet: run the evals, then `scripts/make_report.py`._\n"
+    n = systems[sids[0]][0]["dataset"]["n"]
+    lines = [
+        f"BFCL v4 non-live test set, n = {n} items (frozen before the first run). "
+        "Accuracy in %, 95% bootstrap CI in brackets.",
+        "",
+        "| System | What it is | Overall AST | Irrelevance (no call) | Weights (GB) |",
+        "|---|---|---|---|---|",
+    ]
+    for sid in sids:
+        run, rows, m = systems[sid]
+        gb = f"{sizes[sid]['gb']:.1f}" if sid in sizes else "–"
+        lines.append(
+            f"| **{sid}** | {run['description']} | {cell(rows, m, 'ast_overall', n_boot)} | "
+            f"{cell(rows, m, 'irrelevance_acc', n_boot)} | {gb} |"
+        )
+    best = "S2" if "S2" in systems else pick_best(systems)
+    if best and best != "B0" and "B0" in systems:
+        lines += ["", f"Main claim, {best} vs. B0 on the same items (paired bootstrap):", ""]
+        for metric, label in (("ast_overall", "overall AST"), ("irrelevance_acc", "irrelevance")):
+            res = paired_bootstrap(systems[best][1], systems["B0"][1], metric, n_boot=n_boot)
+            if res:
+                lines.append(
+                    f"- {label}: {100 * res['diff']:+.1f} pts "
+                    f"[95% CI {100 * res['ci95'][0]:+.1f}, {100 * res['ci95'][1]:+.1f}]"
+                )
+    if "S2-q4" in systems and "S2" in systems and systems["S2"][2].get("ast_overall"):
+        q4, s2 = systems["S2-q4"][2], systems["S2"][2]
+        lines.append(
+            f"- Q4 retention: S2-q4 keeps {100 * q4['ast_overall'] / s2['ast_overall']:.1f}% of "
+            f"S2's overall AST; laptop latency p50 {q4['latency_p50_s']:.2f} s, "
+            f"p95 {q4['latency_p95_s']:.2f} s per request"
+        )
+    lines += [
+        "",
+        "Full tables, per-category results and the xLAM secondary metric: "
+        "[results/summary.md](results/summary.md).",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def update_readme(block: str) -> bool:
+    """Replace the README text between the results markers with `block`."""
+    path = ROOT / "README.md"
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    if README_START not in text or README_END not in text:
+        return False
+    head, rest = text.split(README_START, 1)
+    _, tail = rest.split(README_END, 1)
+    new = f"{head}{README_START}\n{block}{README_END}{tail}"
+    path.write_text(new, encoding="utf-8", newline="\n")
+    return True
+
+
 def resume_bullets(systems: dict) -> str:
     text = (ROOT / "PROJECT.md").read_text(encoding="utf-8")
     section = text.split("## Resume bullets", 1)[1].split("\n## ", 1)[0]
@@ -273,6 +464,13 @@ def main() -> None:
                     )
         chart(systems, ROOT / "results" / "figures" / "ast_by_category.png")
         lines += ["", "![Accuracy by category](figures/ast_by_category.png)"]
+
+    if systems:
+        lines += deployment_section(systems, load_sizes(), args.n_boot)
+    block = headline(systems, load_sizes(), args.n_boot)
+    (ROOT / "results" / "headline.md").write_text(block, encoding="utf-8", newline="\n")
+    if update_readme(block):
+        print("README.md results block updated")
 
     xlam = load_runs(ROOT / args.runs_dir, split="xlam_test")
     if xlam:

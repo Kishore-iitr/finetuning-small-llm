@@ -308,3 +308,26 @@ _(Claude appends here at the end of each session: date, what was done, run ids, 
 - **Next (user):** push, then run `notebooks/kaggle_grpo.ipynb` (T4×2, Internet on, `HF_TOKEN` with write access).
   - Estimate: about 5–7 h, roughly 10–14 of the ~30 free GPU-hours a week. GRPO speed on T4 is a first guess, and the training log shows the real pace.
   - Then, locally: pull `results`, build the report, and read 30 S2 failures on dev. The M4 done-when needs these failure notes and the curves.
+
+### 2026-12-11 — M4 to M6 code written; nothing run yet (user's request: write now, run later)
+- **GRPO smoke failure on Kaggle (2026-12-10):** CUDA out of memory, but GRPO itself held only ~4.5 GiB. Another process already held ~9.8 GiB on each T4, most likely a run left over from an interrupted cell. Fix for the user: restart the session, then Run All. `kaggle_grpo.ipynb` now checks that the GPUs are free before the smoke test and before training (`3f75394`). A leftover repo clone is now brought to the latest commit instead of being reused (`de85a99`). Both pushed.
+- **Dev data choice for GRPO** (Kaggle runs on the Hub, not yet pulled into `results/`): on `dev_single`, B0 `20261210-133348_B0_dev_single` declines 93.0%, S1 `20261210-133641_S1_dev_single` 96.0%; paired S1 − B0 = +3.0 [+1.3, +5.0]. S1 is not worse, so the rule picked split `grpo` (`results/train/S2_data_choice.json` on the Hub).
+- **M4 (still to run):** `scripts/sample_failures.py` writes N failures of a run (default: S2's dev run of the checkpoint chosen on dev) to `results/failures/`, spread over error kinds. This serves the "read 30 failures" step.
+- **M5 code:**
+  - `src/toolcall/backends/ollama_raw.py` (`type: ollama_raw`): renders the prompt with the HF chat template and sends it to Ollama with `raw: true`, so the GGUF sees byte-identical prompts. This is the PROJECT.md template-mismatch pitfall, solved by construction; tested against the HF backend's prompt. One request at a time, after a warm-up. Prompts that would not fit `num_ctx` are errors, never truncated. Each run records the Ollama version and the model digest, size and quantization (`config.backend_info`).
+  - `configs/systems/S2-q4.yaml`, plus optional `S2-f16.yaml` (control: runtime without quantization).
+  - `scripts/export_gguf.py`: S2 adapter (chosen on dev, pulled from the Hub) → merged fp16 on the CPU → llama.cpp `convert_hf_to_gguf.py` → `ollama create toolcall-s2:q4_k_m --quantize q4_K_M`. Writes `results/export/S2_export.json` (hashes, sizes, llama.cpp commit, Ollama version, digests). Big files go to `exports/` (gitignored).
+  - `scripts/compare_runs.py`: S2 (HF, Kaggle) vs S2-q4 (GGUF) item by item: identical text, identical calls and the same verdict on the first 50 items and on all of them. Writes to `results/checks/`.
+  - `scripts/model_sizes.py`: measured weight sizes (Hub file sizes for B0 and REF, the merged S2, the Ollama Q4 model) → `results/model_sizes.json`.
+  - Latency comes from the full S2-q4 BFCL run (1,240 requests one at a time), which is more than the 200 prompts the spec asks for, so no separate latency run is needed.
+  - `make_report.py`: a deployment section (Q4 retention, paired S2-q4 − S2, p50/p95 latency, tokens/s, the HF-vs-GGUF check, training GPU-hours, the sizes table) and chart 3, `results/figures/accuracy_vs_memory.png`.
+- **M6 code:**
+  - `README.md`: pitch, systems, mermaid diagram, disclosures (incl. the `dev_single` idea coming from a test result), reproduce steps. It contains no typed numbers: `make_report.py` writes `results/headline.md` and replaces the README text between `<!-- results:start -->` and `<!-- results:end -->` with it.
+  - `scripts/demo.py`: Gradio, fine-tuned S2-q4 next to the base `qwen3:1.7b` in Ollama, with the eval's prompt and parser and 4 hand-written examples (not from BFCL or xLAM). New optional extra: `uv sync --extra hf --extra demo`.
+  - `scripts/publish_model.py`: builds `exports/hub_model/` (adapter, Q4 GGUF, model card with `results/headline.md`). It uploads only with `--push`; public unless `--private`.
+- **Checked:** 117 tests pass, ruff clean. The new report sections and chart were built in memory from the real B0/S1/REF runs, with S1 relabelled as S2 and S2-q4 and fake sizes (format check only; written to the scratchpad, nothing in `results/` changed). **Not run:** the GRPO training, export, S2-q4 eval, demo and publishing.
+- **Next (user), in order:**
+  1. Kaggle: restart the session, Run All `notebooks/kaggle_grpo.ipynb`.
+  2. Locally: `uv run scripts/hub_sync.py pull --remote results --local results`, then `uv run scripts/sample_failures.py` and read the 30 failures (closes M4 with the curves).
+  3. `git clone https://github.com/ggml-org/llama.cpp ../llama.cpp`, then `uv sync --extra hf --extra demo`, `uv run scripts/export_gguf.py --llama-cpp ../llama.cpp`, `uv run scripts/run_eval.py --system configs/systems/S2-q4.yaml --limit 50` (a quick check; subset runs are left out of the report), then the full run without `--limit`, `uv run scripts/compare_runs.py`, `uv run scripts/model_sizes.py`, `uv run scripts/make_report.py`.
+  4. `uv run scripts/demo.py`, then `uv run scripts/publish_model.py` (build, read the card), then `--push` when happy.

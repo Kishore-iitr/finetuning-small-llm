@@ -23,6 +23,7 @@ hf = [
     "peft>=0.13",
     "trl>=1.19",
 ]
+demo = ["gradio>=5"]   # scripts/demo.py (local only)
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]

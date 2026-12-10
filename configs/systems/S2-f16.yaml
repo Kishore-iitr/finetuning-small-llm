@@ -1,0 +1,16 @@
+# OPTIONAL control for M5: the same merged S2 as an f16 GGUF in Ollama (not quantized).
+# S2-f16 vs S2 isolates the runtime (llama.cpp vs transformers); S2-q4 vs S2-f16 isolates
+# the 4-bit quantization. 3.4 GB of weights: on a 4 GB GPU part of it may run on the CPU,
+# so its latency is not comparable; use it for accuracy only.
+system_id: S2-f16
+description: "S2 merged, GGUF f16 in Ollama (control: runtime without quantization)"
+model: base
+fewshot: false
+backend:
+  type: ollama_raw
+  model_name: "toolcall-s2:f16"
+  num_predict: 512
+  num_ctx: 8192
+  temperature: 0
+  seed: 0
+hardware: "RTX 3050 Laptop 4GB (Ollama)"

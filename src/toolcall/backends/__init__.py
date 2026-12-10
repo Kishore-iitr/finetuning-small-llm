@@ -22,6 +22,15 @@ def make_backend(system_cfg: dict, model_cfg: dict):
         from .openai_compat import OpenAICompatBackend
 
         return OpenAICompatBackend(**b)
+    if kind == "ollama_raw":
+        from .ollama_raw import OllamaRawBackend
+
+        return OllamaRawBackend(
+            hf_id=model_cfg["hf_id"],
+            revision=model_cfg.get("hf_revision"),
+            enable_thinking=model_cfg.get("enable_thinking", False),
+            **b,
+        )
     raise ValueError(f"unknown backend type: {kind}")
 
 
