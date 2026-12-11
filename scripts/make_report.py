@@ -447,6 +447,8 @@ def main() -> None:
         comparisons = [("B0", "REF")] if {"B0", "REF"} <= set(systems) else []
         if best and "B0" in systems:
             comparisons.append(("B0", best))
+        if best == "S2" and "S1" in systems:
+            comparisons.append(("S1", "S2"))  # the GRPO stage on its own
         if best and "REF" in systems:
             comparisons.append(("REF", best))
         if comparisons:
@@ -491,6 +493,8 @@ def main() -> None:
             ]
             lines.append("| " + " | ".join([sid, str(m["n"]), *cells, run["run_id"]]) + " |")
         xlam_pairs = [("B0", s) for s in xlam if s != "B0"] if "B0" in xlam else []
+        if {"S1", "S2"} <= set(xlam):
+            xlam_pairs.append(("S1", "S2"))  # the GRPO stage on its own
         if xlam_pairs:
             lines += ["", "Paired comparisons (same items):", ""]
         for base, other in xlam_pairs:

@@ -331,3 +331,21 @@ _(Claude appends here at the end of each session: date, what was done, run ids, 
   2. Locally: `uv run scripts/hub_sync.py pull --remote results --local results`, then `uv run scripts/sample_failures.py` and read the 30 failures (closes M4 with the curves).
   3. `git clone https://github.com/ggml-org/llama.cpp ../llama.cpp`, then `uv sync --extra hf --extra demo`, `uv run scripts/export_gguf.py --llama-cpp ../llama.cpp`, `uv run scripts/run_eval.py --system configs/systems/S2-q4.yaml --limit 50` (a quick check; subset runs are left out of the report), then the full run without `--limit`, `uv run scripts/compare_runs.py`, `uv run scripts/model_sizes.py`, `uv run scripts/make_report.py`.
   4. `uv run scripts/demo.py`, then `uv run scripts/publish_model.py` (build, read the card), then `--push` when happy.
+
+### 2026-12-11 — M4 run done: S2 (GRPO) is worse than S1
+- **Runs** (Kaggle 2×T4, pulled from the Hub runs repo): train `20261210-181000_S2-train`, selection `results/train/S2_selection.json`, BFCL `20261210-183851_S2`, xLAM test `20261210-184912_S2_xlam_test`, dev `20261210-181005/181943/182916_S2_dev`, `dev_single` `20261210-190211_S2_dev_single`.
+  - Git sha `6370671-dirty`. The recorded training config is identical to the committed `configs/train/grpo.yaml`. The flag counts modified tracked files, and the notebook pulls `results/` (summary, figures) from the Hub into the clone, which is the likely cause.
+  - Training: split `grpo` (dev_single rule), 500 steps, 2,998 prompts used (2 too long), 4.377 GPU-hours in the last session (resumed from step 200; the earlier session's time isn't in the record).
+- **Dev selection:** balanced accuracy 0.859 at step 250 (chosen), 0.850 at 350 and at 500. **S1 had 0.895**, so GRPO lowered the dev score at every checkpoint (call items 0.82 → 0.756; no-call 0.970 → 0.963).
+- **BFCL test** (paired, same 1,240 items):
+  - S2 − S1: overall AST −0.9 [−2.3, +0.5]; irrelevance −1.7 [−3.3, −0.4].
+  - S2 − B0: overall AST +0.7 [−1.5, +2.9]; irrelevance −9.6 [−13.8, −5.4].
+- **xLAM test:** S2 − S1 exact match −4.5 [−6.2, −2.8]; call items −5.3 [−7.3, −3.3]; no-call items +0.0.
+- **dev_single:** S2 95.7%, S2 − S1 −0.3 [−1.0, +0.0].
+- **Failure reading** (dev only; notes in `results/failures/20261210-181005_S2_dev_notes.md`):
+  - 33 of the 39 dev items that flipped from right (S1) to wrong (S2) fail only on **extra arguments**, usually optional ones such as `limit`, `offset` or `page`. Mean arguments per call went from 1.680 to 1.822 (gold: 1.662).
+  - Cause: the args reward counts the share of gold triples matched, and extra arguments are free. Adding an optional argument can only raise the expected reward, but exact match and BFCL count it as wrong. This is a flaw in our reward, found on dev.
+  - The training signal was weak too: in about 80% of groups all 8 samples scored the same, entropy stayed near 0.02, and the reward started near 0.94.
+  - Of the 30 read: 8 failures have gold values the query can't determine; 3 of the 10 no-call failures look mislabeled (a kept tool does the job).
+- **Report:** `make_report.py` now also prints S2 − S1 (the GRPO stage on its own) for BFCL and xLAM. Charts: `results/figures/grpo_rewards.png` (flat curves).
+- **Open decision (user):** re-run GRPO with the reward fixed (extra arguments penalized), which is justified by the dev results, or ship S1 and report GRPO as a negative result. Either way the BFCL S2 numbers above were seen first, and that will be disclosed.

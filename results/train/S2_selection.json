@@ -1,0 +1,48 @@
+{
+  "system_id": "S2",
+  "metric": "balanced_acc",
+  "selected": {
+    "candidate": "step 250",
+    "adapter": "/kaggle/working/ckpt/S2/checkpoint-250",
+    "dev_run_id": "20261210-181005_S2_dev",
+    "n": 770,
+    "balanced_acc": 0.8594814814814815,
+    "acc_call": 0.756,
+    "acc_nocall": 0.9629629629629629,
+    "parse_rate": 0.9987012987012988
+  },
+  "candidates": [
+    {
+      "candidate": "step 250",
+      "adapter": "/kaggle/working/ckpt/S2/checkpoint-250",
+      "dev_run_id": "20261210-181005_S2_dev",
+      "n": 770,
+      "balanced_acc": 0.8594814814814815,
+      "acc_call": 0.756,
+      "acc_nocall": 0.9629629629629629,
+      "parse_rate": 0.9987012987012988
+    },
+    {
+      "candidate": "step 350",
+      "adapter": "/kaggle/working/ckpt/S2/checkpoint-350",
+      "dev_run_id": "20261210-181943_S2_dev",
+      "n": 770,
+      "balanced_acc": 0.8497777777777777,
+      "acc_call": 0.744,
+      "acc_nocall": 0.9555555555555556,
+      "parse_rate": 0.9987012987012988
+    },
+    {
+      "candidate": "final (step 500)",
+      "adapter": "/kaggle/working/ckpt/S2/final",
+      "dev_run_id": "20261210-182916_S2_dev",
+      "n": 770,
+      "balanced_acc": 0.8497777777777777,
+      "acc_call": 0.744,
+      "acc_nocall": 0.9555555555555556,
+      "parse_rate": 0.9987012987012988
+    }
+  ],
+  "dev_limit": null,
+  "note": "selected on the xLAM dev split only; the BFCL test set is not used"
+}

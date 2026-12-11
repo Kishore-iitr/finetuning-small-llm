@@ -1,0 +1,78 @@
+{
+  "run_id": "20261210-133641_S1_dev_single",
+  "system_id": "S1",
+  "description": "Qwen3-1.7B + LoRA SFT on 15k xLAM examples (incl. 15% no-call); adapter merged for eval",
+  "config": {
+    "system": {
+      "system_id": "S1",
+      "description": "Qwen3-1.7B + LoRA SFT on 15k xLAM examples (incl. 15% no-call); adapter merged for eval",
+      "model": "base",
+      "fewshot": false,
+      "backend": {
+        "type": "hf",
+        "dtype": "float16",
+        "device_map": "auto",
+        "batch_size": 16,
+        "max_new_tokens": 512,
+        "adapter": "/kaggle/working/ckpt/S1/final",
+        "merge_adapter": true
+      },
+      "hardware": "Kaggle T4"
+    },
+    "model": {
+      "hf_id": "Qwen/Qwen3-1.7B",
+      "hf_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+      "enable_thinking": false,
+      "ollama_tag": "qwen3:1.7b"
+    },
+    "prompt": {
+      "file": "configs/prompt.yaml",
+      "fewshot": false,
+      "system_sha256": "0fc33a190d66f35c33c3a5420d2c9d57d5928affa2623be5d7641f40bd7b503e"
+    },
+    "bfcl_eval_version": "2026.3.23",
+    "grader": "exact match: multiset of (name, type-normalized arguments) equals gold; no-call = parses and makes no call",
+    "decoding": "greedy (temperature 0)",
+    "limit": null,
+    "python": "3.13.16",
+    "packages": {
+      "bfcl-eval": "2026.3.23",
+      "transformers": "5.20.2",
+      "torch": "2.11.0+cu130",
+      "peft": "0.21.2",
+      "openai": "2.54.0"
+    }
+  },
+  "git_sha": "6370671-dirty",
+  "dataset": {
+    "name": "xlam-function-calling-60k",
+    "source": "Salesforce/xlam-function-calling-60k@26d14ebfe18b1f7b524bd39b404b50af5dc97866",
+    "split": "dev_single",
+    "n_full": 300,
+    "sha256": "cb6e48e6b7efe9e09470f5d7f12e5b444c84e96eb1e0e45cd30f480171b753af",
+    "n": 300,
+    "subset": null
+  },
+  "metrics": {
+    "n": 300,
+    "acc_nocall": 0.96,
+    "n_nocall": 300,
+    "parse_rate": 0.9966666666666667,
+    "hallucination_rate": 0.0,
+    "latency_p50_s": 0.226,
+    "latency_p95_s": 2.2167,
+    "tokens_per_s": 71.93326390165207
+  },
+  "per_item_file": "results/dev_runs/20261210-133641_S1_dev_single.items.jsonl",
+  "usage": {
+    "input_tokens": 95072,
+    "output_tokens": 7045,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.0,
+  "hardware": "Kaggle T4 / 2x Tesla T4",
+  "started_at": "2026-12-10T13:37:02+00:00",
+  "duration_s": 98.3,
+  "notes": "S1 adapter: final (chosen on dev in M3) hf backend: latency_s is batch time / batch size (throughput, not latency)."
+}

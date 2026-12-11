@@ -1,0 +1,87 @@
+{
+  "run_id": "20261210-183851_S2",
+  "system_id": "S2",
+  "description": "Qwen3-1.7B + LoRA SFT (S1) + GRPO on 3k xLAM prompts with a deterministic AST-match reward; adapter merged for eval",
+  "config": {
+    "system": {
+      "system_id": "S2",
+      "description": "Qwen3-1.7B + LoRA SFT (S1) + GRPO on 3k xLAM prompts with a deterministic AST-match reward; adapter merged for eval",
+      "model": "base",
+      "fewshot": false,
+      "backend": {
+        "type": "hf",
+        "dtype": "float16",
+        "device_map": "auto",
+        "batch_size": 16,
+        "max_new_tokens": 512,
+        "adapter": "/kaggle/working/ckpt/S2/checkpoint-250",
+        "merge_adapter": true
+      },
+      "hardware": "Kaggle T4"
+    },
+    "model": {
+      "hf_id": "Qwen/Qwen3-1.7B",
+      "hf_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+      "enable_thinking": false,
+      "ollama_tag": "qwen3:1.7b"
+    },
+    "prompt": {
+      "file": "configs/prompt.yaml",
+      "fewshot": false,
+      "system_sha256": "0fc33a190d66f35c33c3a5420d2c9d57d5928affa2623be5d7641f40bd7b503e"
+    },
+    "bfcl_eval_version": "2026.3.23",
+    "grader": "bfcl_eval ast_checker (unmodified, model_config stub); irrelevance = parses and makes no call",
+    "decoding": "greedy (temperature 0)",
+    "limit": null,
+    "python": "3.13.16",
+    "packages": {
+      "bfcl-eval": "2026.3.23",
+      "transformers": "5.20.2",
+      "torch": "2.11.0+cu130",
+      "peft": "0.21.2",
+      "openai": "2.54.0"
+    }
+  },
+  "git_sha": "6370671-dirty",
+  "dataset": {
+    "name": "BFCL v4 non-live: simple_python, multiple, parallel, parallel_multiple, irrelevance",
+    "source": "bfcl-eval==2026.3.23 (PyPI)",
+    "split": "test",
+    "n_full": 1240,
+    "sha256": "4f658e64451387ff387359f8ea45cd6d7c1713f0b6138c8f84e1a8dbb3f783b8",
+    "n": 1240,
+    "subset": null
+  },
+  "metrics": {
+    "n": 1240,
+    "acc_simple": 0.91,
+    "n_simple": 400,
+    "acc_multiple": 0.94,
+    "n_multiple": 200,
+    "acc_parallel": 0.87,
+    "n_parallel": 200,
+    "acc_parallel_multiple": 0.805,
+    "n_parallel_multiple": 200,
+    "ast_overall": 0.8812500000000001,
+    "irrelevance_acc": 0.7375,
+    "n_irrelevance": 240,
+    "parse_rate": 0.9983870967741936,
+    "hallucination_rate": 0.0,
+    "latency_p50_s": 0.3488,
+    "latency_p95_s": 1.3582,
+    "tokens_per_s": 123.35678608655164
+  },
+  "per_item_file": "results/runs/20261210-183851_S2.items.jsonl",
+  "usage": {
+    "input_tokens": 494508,
+    "output_tokens": 74605,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.0,
+  "hardware": "Kaggle T4 / 2x Tesla T4",
+  "started_at": "2026-12-10T18:39:03+00:00",
+  "duration_s": 606.3,
+  "notes": "adapter chosen on dev: step 250 (20261210-181005_S2_dev) hf backend: latency_s is batch time / batch size (throughput, not latency)."
+}

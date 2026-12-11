@@ -1,0 +1,28 @@
+{
+  "rule": "grpo_mix if S1 acc_nocall < B0 acc_nocall on dev_single, else grpo (user decision 2026-12-08)",
+  "dataset": {
+    "split": "dev_single",
+    "n": 300,
+    "sha256": "cb6e48e6b7efe9e09470f5d7f12e5b444c84e96eb1e0e45cd30f480171b753af"
+  },
+  "B0": {
+    "run_id": "20261210-133348_B0_dev_single",
+    "acc_nocall": 0.93
+  },
+  "S1": {
+    "run_id": "20261210-133641_S1_dev_single",
+    "adapter": "/kaggle/working/ckpt/S1/final",
+    "acc_nocall": 0.96
+  },
+  "S1_minus_B0": {
+    "metric": "acc_nocall",
+    "diff": 0.03,
+    "ci95": [
+      0.013333333333333334,
+      0.05
+    ],
+    "n_paired": 300
+  },
+  "split": "grpo",
+  "note": "decided on dev only; the idea of a one-tool kind came from S1's drop on BFCL irrelevance (test set), disclosed in the Progress log"
+}
