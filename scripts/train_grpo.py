@@ -5,14 +5,15 @@ reward in src/toolcall/reward.py (same parser as the eval). The five reward comp
 separate reward functions, so TRL logs each one's mean (`rewards/<name>/mean`); the weights
 come from the config. Prompts are rendered exactly as the eval backend renders them.
 
-Writes LoRA checkpoints to --output-dir every `save_steps` (plus `final/`) and a training
+Writes LoRA checkpoints to --output-dir every `save_steps` (plus `final/`; with --hub-sync
+they also go to ckpt/<output-dir name>/ on the private runs repo) and a training
 record to results/train/<run_id>.json (config, data hashes, the full log history with the
 reward curves, GPU-hours). Re-running with the same --output-dir resumes from the last
 checkpoint.
 
 Examples:
   torchrun --nproc_per_node 2 scripts/train_grpo.py --init-adapter /kaggle/working/ckpt/S1/final \\
-      --split grpo_mix --output-dir /kaggle/working/ckpt/S2 --hub-sync
+      --split grpo --output-dir /kaggle/working/ckpt/S2r2 --hub-sync
   uv run scripts/train_grpo.py --model-path <tiny model> --init-adapter <tiny adapter> \\
       --limit 8 --max-steps 2 --output-dir <tmp>              # CPU smoke test
 """
@@ -188,10 +189,13 @@ def main() -> None:
         from toolcall import hub
         from toolcall.hub_callback import HubCheckpointSync
 
-        sync = HubCheckpointSync(hub.runs_repo(), f"ckpt/{cfg['system_id']}")
+        # One Hub folder per output dir, so a re-run never mixes with an earlier run's
+        # checkpoints (first GRPO run: ckpt/S2; reward with the extra-argument penalty: S2r2).
+        sync = HubCheckpointSync(hub.runs_repo(), f"ckpt/{Path(args.output_dir).name}")
     trainer = GRPOTrainer(
         model=model,
-        reward_funcs=trl_reward_functions(),  # COMPONENTS order, like reward_weights
+        # COMPONENTS order, like reward_weights. The first run had no extra-argument penalty.
+        reward_funcs=trl_reward_functions(cfg["reward"].get("extra_arg_penalty", False)),
         args=gargs,
         train_dataset=Dataset.from_list(rows),
         processing_class=tok,

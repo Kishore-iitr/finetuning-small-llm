@@ -96,6 +96,12 @@ flowchart LR
   led to a harder kind of no-call example (one of the query's own tools that the answer
   doesn't use). Whether GRPO trains on it was decided by a rule on dev data only
   (`results/train/S2_data_choice.json`).
+- The first GRPO run's reward didn't penalize extra arguments, and S2 learned to add
+  optional ones: dev accuracy fell below S1's (33 of 39 dev regressions were extra
+  arguments). Its BFCL numbers had been computed before the fix. The reward was fixed
+  (extra arguments now cost reward) and GRPO re-run with nothing else changed; the rule
+  for the re-run was set before it: ship S2 only if it beats S1 on dev balanced accuracy,
+  otherwise ship S1. The first run's results stay in `results/summary.md`.
 - 27 of BFCL's 977 function names also occur as xLAM tools (generic names such as
   `circle_area`); they are reported in `results/data_report.md`, not removed.
 

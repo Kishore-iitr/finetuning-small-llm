@@ -1,8 +1,9 @@
 """M5: S2 adapter -> merged fp16 model -> GGUF f16 -> Ollama Q4_K_M (runs on the laptop).
 
 Steps (each skipped if its output exists, unless --force):
-  1. adapter  the S2 checkpoint chosen on dev (results/train/S2_selection.json), pulled from
-              the private runs repo (ckpt/S2/<name>), or --adapter <dir>
+  1. adapter  the S2 checkpoint chosen on dev (results/train/<checkpoints>_selection.json,
+              where `checkpoints` comes from configs/systems/S2.yaml), pulled from the
+              private runs repo (ckpt/<checkpoints>/<name>), or --adapter <dir>
   2. merge    base model (pinned revision) in float16 on the CPU + adapter, merged and saved
               to exports/S2-merged (same precision as the fp16 HF eval on Kaggle)
   3. convert  llama.cpp's convert_hf_to_gguf.py -> exports/S2-f16.gguf
@@ -89,15 +90,24 @@ def blob_path(tag: str) -> str | None:
 def resolve_adapter(args, out_dir: Path) -> tuple[Path, dict]:
     if args.adapter:
         return Path(args.adapter), {"source": "local", "path": args.adapter}
-    sel_path = ROOT / "results/train/S2_selection.json"
+    s2 = yaml.safe_load((ROOT / "configs/systems/S2.yaml").read_text(encoding="utf-8"))
+    ckpts = s2.get("checkpoints", "S2")
+    sel_path = ROOT / f"results/train/{ckpts}_selection.json"
     if not sel_path.exists():
         raise SystemExit(f"{sel_path} not found: pass --adapter <dir>")
-    sel = json.loads(sel_path.read_text(encoding="utf-8"))["selected"]
+    selection = json.loads(sel_path.read_text(encoding="utf-8"))
+    sel = selection["selected"]
     name = Path(sel["adapter"]).name  # checkpoint-N or final
+    remote = f"{selection.get('ckpt_remote', f'ckpt/{ckpts}')}/{name}"
     local = out_dir / "S2-adapter"
+    if (local / "source.json").exists() and not args.force:
+        prev = json.loads((local / "source.json").read_text(encoding="utf-8"))
+        if prev.get("remote") != remote:
+            raise SystemExit(f"{local} holds {prev.get('remote')}, not {remote}: use --force")
     info = {
         "source": "hub",
-        "remote": f"ckpt/S2/{name}",
+        "selection": sel_path.relative_to(ROOT).as_posix(),
+        "remote": remote,
         "candidate": sel["candidate"],
         "dev_run_id": sel["dev_run_id"],
     }
@@ -105,9 +115,12 @@ def resolve_adapter(args, out_dir: Path) -> tuple[Path, dict]:
         from toolcall import hub
 
         repo = hub.runs_repo()
-        n = hub.pull(f"ckpt/S2/{name}", local, repo)
+        if local.exists():
+            shutil.rmtree(local)
+        n = hub.pull(remote, local, repo)
         if not n:
-            raise SystemExit(f"ckpt/S2/{name} not found in {repo}")
+            raise SystemExit(f"{remote} not found in {repo}")
+        (local / "source.json").write_text(json.dumps({"remote": remote}), encoding="utf-8")
         info["repo"] = repo
     return local, info
 

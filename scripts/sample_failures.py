@@ -3,7 +3,8 @@
 Picks N failures from a run's per-item file, spread over error types (round-robin over
 error kinds, seeded), and writes them as Markdown: the query, the tool names, the gold
 answer and the model's raw output. Default: the S2 dev run of the checkpoint chosen on dev
-(results/train/S2_selection.json), so reading failures never touches the test set.
+(results/train/<checkpoints>_selection.json, `checkpoints` from configs/systems/S2.yaml),
+so reading failures never touches the test set.
 
 Examples:
   uv run scripts/sample_failures.py                       # S2, selected checkpoint, dev
@@ -18,6 +19,8 @@ import random
 import sys
 from collections import defaultdict
 from pathlib import Path
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -92,7 +95,8 @@ def main() -> None:
 
     run_id = args.run_id
     if not run_id:
-        sel = ROOT / "results/train/S2_selection.json"
+        s2 = yaml.safe_load((ROOT / "configs/systems/S2.yaml").read_text(encoding="utf-8"))
+        sel = ROOT / f"results/train/{s2.get('checkpoints', 'S2')}_selection.json"
         if not sel.exists():
             raise SystemExit(f"{sel} not found: pass --run-id")
         run_id = json.loads(sel.read_text(encoding="utf-8"))["selected"]["dev_run_id"]

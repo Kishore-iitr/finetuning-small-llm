@@ -10,10 +10,14 @@ is None (no-call items have no format/name/args/hallucination; call items have n
 - format: the output parses into at least one call. A "no call" answer to a call item
   parses too, but gets 0 here, so refusing is never rewarded on call items.
 - name: the multiset of called function names equals gold's.
-- args: fraction of gold (function, argument, value) triples matched, as multisets, with
-  values type-normalized as in the exact-match grader (5 == 5.0, True != 1, strings
-  stripped). Extra arguments cost nothing here; the eval's exact match still counts them.
-  A gold answer without arguments scores args = name.
+- args: gold (function, argument, value) triples matched, as multisets, with values
+  type-normalized as in the exact-match grader (5 == 5.0, True != 1, strings stripped),
+  divided by (gold triples + extra arguments). An extra argument is one the gold call
+  doesn't have (an argument name, counted per call; duplicate calls count too). A wrong
+  value or a missing argument just isn't matched. With extra_arg_penalty=False (the
+  first GRPO run, 2026-12-10) the divisor is the gold triples alone, so extra arguments
+  were free: S2 learned to add optional ones, which exact match and BFCL count as wrong.
+  A gold answer without arguments scores args = name, or 0 if the output adds any.
 - hallucination: some called function is not among the provided tools.
 """
 
@@ -38,7 +42,13 @@ def _triples(calls: list[dict]) -> Counter:
     )
 
 
-def components(text: str, gold: list[dict], tool_names: set[str]) -> dict[str, float | None]:
+def _arg_keys(calls: list[dict]) -> Counter:
+    return Counter((c["name"], str(arg)) for c in calls for arg in (c.get("arguments") or {}))
+
+
+def components(
+    text: str, gold: list[dict], tool_names: set[str], extra_arg_penalty: bool = True
+) -> dict[str, float | None]:
     parsed = parse_text(text)
     if not gold:
         ok = parsed.parse_ok and not parsed.calls
@@ -48,10 +58,10 @@ def components(text: str, gold: list[dict], tool_names: set[str]) -> dict[str, f
         bool(calls) and Counter(c["name"] for c in calls) == Counter(g["name"] for g in gold)
     )
     gold_t = _triples(gold)
-    if gold_t:
-        args = sum((_triples(calls) & gold_t).values()) / sum(gold_t.values())
-    else:
-        args = name
+    matched = sum((_triples(calls) & gold_t).values())
+    extra = sum((_arg_keys(calls) - _arg_keys(gold)).values()) if extra_arg_penalty else 0
+    denom = sum(gold_t.values()) + extra
+    args = matched / denom if denom else name
     return {
         "format": float(bool(calls)),
         "name": name,
@@ -66,12 +76,12 @@ def total(comp: dict[str, float | None], weights: dict[str, float]) -> float:
 
 
 @functools.lru_cache(maxsize=65536)
-def _scored(completion: str, gold: str, tool_names: str) -> dict:
+def _scored(completion: str, gold: str, tool_names: str, extra_arg_penalty: bool) -> dict:
     """Components for one completion; cached because TRL calls each component separately."""
-    return components(completion, json.loads(gold), set(json.loads(tool_names)))
+    return components(completion, json.loads(gold), set(json.loads(tool_names)), extra_arg_penalty)
 
 
-def trl_reward_functions() -> list:
+def trl_reward_functions(extra_arg_penalty: bool = True) -> list:
     """One TRL reward function per component, in COMPONENTS order (match reward_weights).
 
     TRL passes the dataset's extra columns as keyword lists: `gold` (JSON of the answer
@@ -82,7 +92,7 @@ def trl_reward_functions() -> list:
     def make(name: str):
         def fn(prompts, completions, gold, tool_names, **kwargs):
             return [
-                _scored(c, g, t)[name]
+                _scored(c, g, t, extra_arg_penalty)[name]
                 for c, g, t in zip(completions, gold, tool_names, strict=True)
             ]
 

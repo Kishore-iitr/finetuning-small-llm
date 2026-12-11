@@ -3,7 +3,8 @@
 Candidates: the saved checkpoints nearest to the configured fractions of training, plus the
 final adapter. Each is evaluated on dev with scripts/run_eval.py (runs in results/dev_runs,
 skipped if that adapter already has a full dev run); the best by the configured metric
-is written to <ckpt-dir>/selected.json and results/train/<system>_selection.json.
+is written to <ckpt-dir>/selected.json and results/train/<ckpt-dir name>_selection.json
+(S1, S2 = the first GRPO run, S2r2 = the re-run with the fixed reward).
 
 Example:
   python scripts/select_checkpoint.py --ckpt-dir /kaggle/working/ckpt/S1
@@ -123,6 +124,7 @@ def main() -> None:
     best = max(enumerate(table), key=lambda kv: (kv[1][metric] or -1, kv[0]))[1]
     out = {
         "system_id": cfg["system_id"],
+        "ckpt_remote": f"ckpt/{ckpt_dir.name}",  # where hub-sync put these checkpoints
         "metric": metric,
         "selected": best,
         "candidates": table,
@@ -131,7 +133,7 @@ def main() -> None:
     }
     write_json(ckpt_dir / "selected.json", out)
     if not args.limit:
-        write_json(ROOT / "results" / "train" / f"{cfg['system_id']}_selection.json", out)
+        write_json(ROOT / "results" / "train" / f"{ckpt_dir.name}_selection.json", out)
 
     def f(v):
         return "-" if v is None else f"{v:.4f}"

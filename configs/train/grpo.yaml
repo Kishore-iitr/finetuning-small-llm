@@ -12,6 +12,11 @@ data:
 reward:
   # PROJECT.md "GRPO reward". Each component is a unit score; reward = sum(weight x score).
   weights: {format: 0.2, name: 0.3, args: 0.5, hallucination: -0.2, nocall: 1.0}
+  # args = gold triples matched / (gold triples + extra arguments). The first GRPO run
+  # (2026-12-10, ckpt/S2) divided by gold triples only, so extra arguments were free and S2
+  # learned to add optional ones (33 of 39 dev regressions vs S1). Fixed for the re-run
+  # (ckpt/S2r2, user decision 2026-12-11); nothing else in this file changed.
+  extra_arg_penalty: true
 grpo:
   num_generations: 8
   max_completion_length: 256   # gold answers: p99 140, max 292 tokens (2 of 3,000 above 256)

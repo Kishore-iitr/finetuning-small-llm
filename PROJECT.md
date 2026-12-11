@@ -71,7 +71,10 @@ if gold is "no call":   reward = 1.0 if output is a valid "no call" else 0.0
 else:
   r_format = 0.2 if output parses into a call list else 0
   r_name   = 0.3 if the multiset of function names equals gold
-  r_args   = 0.5 × (fraction of gold (function, arg, value) triples matched, values type-normalized)
+  r_args   = 0.5 × matched gold (function, arg, value) triples / (gold triples + extra args),
+             values type-normalized; an extra arg is one the gold call doesn't have
+             (changed 2026-12-11: the first GRPO run divided by gold triples only, so extra
+             args were free and the model learned to add optional ones)
   penalty  = -0.2 if any called function is not in the provided tools
   reward   = r_format + r_name + r_args + penalty
 ```
@@ -349,3 +352,24 @@ _(Claude appends here at the end of each session: date, what was done, run ids, 
   - Of the 30 read: 8 failures have gold values the query can't determine; 3 of the 10 no-call failures look mislabeled (a kept tool does the job).
 - **Report:** `make_report.py` now also prints S2 − S1 (the GRPO stage on its own) for BFCL and xLAM. Charts: `results/figures/grpo_rewards.png` (flat curves).
 - **Open decision (user):** re-run GRPO with the reward fixed (extra arguments penalized), which is justified by the dev results, or ship S1 and report GRPO as a negative result. Either way the BFCL S2 numbers above were seen first, and that will be disclosed.
+
+### 2026-12-11 — GRPO reward fixed; re-run set up (Kaggle run pending)
+- **User decision:** fix the reward and re-run GRPO.
+- **Rule fixed before the re-run:** ship the new S2 (S2-q4 in M5) only if its dev balanced accuracy beats S1's 0.895 (`results/train/S1_selection.json`). Otherwise ship S1 and report GRPO as a negative result. Either way, the first run's BFCL numbers were seen before the fix; this is disclosed in the README.
+- **The fix** (`src/toolcall/reward.py`, `configs/train/grpo.yaml: reward.extra_arg_penalty: true`):
+  - args = gold triples matched / (gold triples + extra arguments). An extra argument is an argument name the gold call doesn't have, counted per call, so duplicate calls count too.
+  - Wrong values and missing arguments score exactly as before. A gold call with no arguments now scores args 0 if the output adds any.
+  - Nothing else in the GRPO config changed. With the key absent, the trainer uses the first run's rule, so that run stays reproducible from its record.
+  - 12 reward tests.
+- **Check on real outputs** (dev call items, n = 500, mean reward with the spec weights):
+  - Old reward: the first S2 scored *higher* than S1, 0.9628 vs 0.9590, despite 4.5 points lower exact match.
+  - New reward: S2 scores 0.9403, S1 0.9517. The new reward ranks them as exact match does.
+- **Keeping the two runs apart:**
+  - The re-run writes to `ckpt/S2r2` on the Hub; `train_grpo.py --hub-sync` now names the Hub folder after `--output-dir`.
+  - `select_checkpoint.py` writes `results/train/<ckpt dir>_selection.json` (S1, S2 = first run, S2r2) with a `ckpt_remote` field.
+  - `configs/systems/S2.yaml` has `checkpoints: S2r2`; `export_gguf.py` and `sample_failures.py` follow it. The export refuses to reuse a pulled adapter from a different folder unless `--force`.
+  - S2's description now says "(extra arguments penalized)". The first run's records keep the old one.
+  - `--skip-if-done` keys on the adapter path, so the re-run's evals aren't skipped.
+  - `make_report.py` lists superseded full runs (the first S2) under "Earlier runs".
+- **Checks:** 119 tests pass, ruff clean. A 2-step CPU GRPO smoke run on the tiny Qwen3 with the new config worked; the record shows `extra_arg_penalty: true`.
+- **Next (user):** Run All `notebooks/kaggle_grpo.ipynb` (Kaggle restarted, GPUs free). The first run took 7,878 s for 300 steps, so 500 steps take ~3.6 h, plus ~1 h of dev selection and evals: about 4.7 h of session time, roughly 9–10 of the ~30 weekly GPU-hours. Then pull, compare against the rule above, and read 30 failures of the new S2.

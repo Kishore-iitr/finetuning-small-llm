@@ -1,5 +1,9 @@
 system_id: S2
-description: "Qwen3-1.7B + LoRA SFT (S1) + GRPO on 3k xLAM prompts with a deterministic AST-match reward; adapter merged for eval"
+description: "Qwen3-1.7B + LoRA SFT (S1) + GRPO on 3k xLAM prompts with a deterministic AST-match reward (extra arguments penalized); adapter merged for eval"
+# GRPO checkpoints of this system: ckpt/<checkpoints>/ on the private runs repo, with the
+# dev choice in results/train/<checkpoints>_selection.json. ckpt/S2 holds the first GRPO
+# run (reward without the extra-argument penalty); its runs keep the old description.
+checkpoints: S2r2
 model: base               # key in configs/models.yaml
 fewshot: false
 backend:

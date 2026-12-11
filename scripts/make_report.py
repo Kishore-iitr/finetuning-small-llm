@@ -62,6 +62,33 @@ def load_runs(runs_dir: Path, split: str = "test") -> dict[str, tuple[dict, list
     )
 
 
+def earlier_runs(runs_dir: Path, split: str, latest: dict) -> list[dict]:
+    """Full runs on `split` that a later run of the same system superseded (kept on record,
+    e.g. the first GRPO run of S2), oldest first."""
+    out = []
+    for path in sorted(runs_dir.glob("*.json")):
+        run = json.loads(path.read_text(encoding="utf-8"))
+        ds = run.get("dataset", {})
+        if ds.get("split", "test") != split or ds.get("subset"):
+            continue
+        sid = run["system_id"]
+        if sid in latest and run["run_id"] != latest[sid][0]["run_id"]:
+            out.append(run)
+    return out
+
+
+def earlier_lines(runs: list[dict], metrics: list[tuple[str, str]]) -> list[str]:
+    lines = []
+    for run in runs:
+        vals = ", ".join(f"{label} {pct(run['metrics'].get(k))}" for k, label in metrics)
+        adapter = run["config"]["system"].get("backend", {}).get("adapter")
+        where = f", adapter `{adapter}`" if adapter else ""
+        lines.append(
+            f"- {run['system_id']} `{run['run_id']}` ({run['description']}{where}): {vals}"
+        )
+    return lines
+
+
 def pct(v: float | None, digits: int = 1) -> str:
     return "–" if v is None else f"{100 * v:.{digits}f}"
 
@@ -464,6 +491,16 @@ def main() -> None:
                         f"[95% CI {100 * res['ci95'][0]:+.1f}, {100 * res['ci95'][1]:+.1f}], "
                         f"n = {res['n_paired']} paired items"
                     )
+        old = earlier_runs(ROOT / args.runs_dir, "test", systems)
+        if old:
+            lines += [
+                "",
+                "## Earlier runs (superseded by a later run of the same system)",
+                "",
+                *earlier_lines(
+                    old, [("ast_overall", "overall AST"), ("irrelevance_acc", "irrelevance")]
+                ),
+            ]
         chart(systems, ROOT / "results" / "figures" / "ast_by_category.png")
         lines += ["", "![Accuracy by category](figures/ast_by_category.png)"]
 
@@ -506,6 +543,16 @@ def main() -> None:
                         f"[95% CI {100 * res['ci95'][0]:+.1f}, {100 * res['ci95'][1]:+.1f}], "
                         f"n = {res['n_paired']} paired items"
                     )
+
+    if xlam:
+        old = earlier_runs(ROOT / args.runs_dir, "xlam_test", xlam)
+        if old:
+            lines += [
+                "",
+                "Earlier runs (superseded):",
+                "",
+                *earlier_lines(old, [("exact_match", "exact match"), ("acc_call", "call items")]),
+            ]
 
     single = load_runs(ROOT / "results" / "dev_runs", split="dev_single")
     if single:
